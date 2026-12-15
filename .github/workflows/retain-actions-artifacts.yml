@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   retain:
-    uses: umbertotechnopreneur/VibeKit/.github/workflows/retain-actions-artifacts.yml@45cda92a83d7e09b98023e6837bd0f8ae3ece700
+    uses: umbertotechnopreneur/VibeKit/.github/workflows/retain-actions-artifacts.yml@ddb83a2f31a7fb2d442d47f5e04fcbbb2b27eb78
     with:
       policy_sha: '45cda92a83d7e09b98023e6837bd0f8ae3ece700'
       apply: ${{ github.event_name == 'schedule' || inputs.apply }}
