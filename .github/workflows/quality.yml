@@ -30,7 +30,7 @@ env:
   ArtifactsPath: ${{ github.workspace }}/artifacts/build
 
 concurrency:
-  group: helpme-quality-${{ github.workflow }}-${{ github.ref }}
+  group: helpme-quality-${{ github.workflow }}
   cancel-in-progress: true
 
 jobs:
@@ -168,3 +168,21 @@ jobs:
         run: |
           . ./scripts/Common/artifacts.ps1
           Remove-HelpMeArtifactPath "artifacts/deb/release/$env:TARGET_RUNTIME"
+
+  retain-artifacts:
+    name: Retain latest quality artifacts
+    if: github.workflow == 'Quality gate'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Remove older completed runs' artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_FILE: quality.yml
+        run: bash .github/scripts/retain-workflow-artifacts.sh

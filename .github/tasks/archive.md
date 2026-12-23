@@ -1,11 +1,7 @@
 # Latest completed task
 
-## 2026-11-15 — Linux delivery and architecture checks
-
-- Committed and pushed Linux shell support, Debian packaging, and the consolidated build commands, then opened the pull request.
-- Verified 1,164 tests and CLI smoke checks on Windows x64, Linux x64, and Linux ARM64. Both native Linux Debian packaging jobs passed.
-- Moved Debian package creation into the shared quality workflow so pull requests and release drafts use the same checks and build steps.
-- Removed only the retired macOS required check, preserving all other remote branch protection settings.
-- Kept source versions unchanged and left release publication, tags, and merge untouched.
-
-Public update: HelpMe has Debian packaging for Linux x64 and ARM64, a shared build command, and one build and packaging guide. GitHub release automation prepares a draft for manual publication.
+- Made the CodeQL and artifact-retention workflows manual.
+- Kept the artifacts from the latest successful packaging run of each workflow;
+  older completed runs of that workflow are cleaned up without changing GitHub
+  Release assets. Different workflows can retain different product versions.
+- Checked workflow YAML and the cleanup script syntax without running CI.

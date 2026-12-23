@@ -1,8 +1,6 @@
 name: Retain Actions artifacts
 
 on:
-  schedule:
-    - cron: '43 3 * * *'
   workflow_dispatch:
     inputs:
       apply:
@@ -20,4 +18,4 @@ jobs:
     uses: umbertotechnopreneur/VibeKit/.github/workflows/retain-actions-artifacts.yml@45cda92a83d7e09b98023e6837bd0f8ae3ece700
     with:
       policy_sha: '45cda92a83d7e09b98023e6837bd0f8ae3ece700'
-      apply: ${{ github.event_name == 'schedule' || inputs.apply }}
+      apply: ${{ inputs.apply }}

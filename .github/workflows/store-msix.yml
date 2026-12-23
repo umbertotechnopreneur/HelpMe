@@ -29,6 +29,7 @@ on:
 
 permissions:
   contents: read
+  actions: write
 
 env:
   UseArtifactsOutput: 'true'
@@ -159,3 +160,20 @@ jobs:
             Remove-HelpMeArtifactPath "artifacts/store/$env:PACKAGE_VERSION/$architecture/payload"
           }
           if ($failed) { throw 'Store build cleanup failed.' }
+
+  retain-artifacts:
+    name: Retain latest Store artifacts
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Remove older completed runs' artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_FILE: store-msix.yml
+        run: bash .github/scripts/retain-workflow-artifacts.sh
