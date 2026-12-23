@@ -18,6 +18,7 @@
 
 
 using HelpMe.Models;
+using HelpMe.Services;
 
 namespace HelpMe.Views;
 
@@ -34,17 +35,19 @@ public sealed record SetupViewState(
 
     public bool ContextBudgetOverridden { get; init; }
 
-    public CostOverview? Costs { get; init; }
+    public Func<CostOverview>? LoadCosts { get; init; }
 
     public SettingsFeatureOverview? FeatureOverview { get; init; }
 
     public Action? OpenMemories { get; init; }
 
-    public IReadOnlyList<PersistentMemory> SavedMemories { get; init; } = [];
-
-    public Func<IReadOnlyList<PersistentMemory>>? RefreshSavedMemories { get; init; }
+    public Func<IReadOnlyList<PersistentMemory>>? LoadSavedMemories { get; init; }
 
     public bool SaveSucceeded { get; init; }
+
+    internal CliThemeState? ThemePreferences { get; init; }
+
+    internal bool ThemeFromHome { get; init; }
 
     #endregion
 }
@@ -82,11 +85,14 @@ public sealed record SetupSubmission(
 
     public SettingsSection SelectedSection { get; init; } = SettingsSection.General;
 
+    internal CliThemeChange? ThemeChange { get; init; }
+
     #endregion
 }
 
 /// <summary>Controls animation, emoji, and footer rendering for a terminal session.</summary>
-public sealed record ConsoleRenderOptions(bool NoAnimation, bool NoEmoji, bool SuppressFooter = false);
+public sealed record ConsoleRenderOptions(bool NoAnimation, bool NoEmoji, bool SuppressFooter = false, bool NerdFont = false,
+    bool Compact = false);
 
 /// <summary>Identifies the interactive workflow without coupling session metrics to localized labels.</summary>
 public enum ConversationDisplayMode { Chat, Plan, Script, Diagnose, Explain }
@@ -111,6 +117,12 @@ public sealed record ShellRuntimeStatus(
     #region Properties
 
     public long? ActiveContextTokens { get; init; }
+
+    public CommandShell ActiveShell { get; init; }
+    public string? WorkingDirectory { get; init; }
+    public CommandExecutionMode ExecutionMode { get; init; }
+
+    public string? Goal { get; init; }
 
     public ConversationDisplayMode? ConversationMode { get; init; }
 
@@ -144,6 +156,8 @@ public sealed record ShellRuntimeStatus(
 
     public bool HasSessionUsage { get; init; }
 
+    public SessionCommandCounts? FinalCommands { get; init; }
+
     #endregion
 
     #region Methods
@@ -162,7 +176,8 @@ public sealed record ShellRuntimeStatus(
         settings is null ? 0 : AiModelCatalog.Resolve(settings.Model).ContextWindowTokens,
         true,
         0,
-        0);
+        0)
+    { ActiveShell = settings?.CommandShell ?? CommandShell.Auto };
 
     #endregion
 }
@@ -171,9 +186,10 @@ public sealed record ShellRuntimeStatus(
 public enum CommandSuggestionAction
 {
     DoNotExecute,
-    StartChat,
     SelectCommand,
-    CopyAndExit
+    Edit,
+    Copy,
+    InsertDraft
 }
 
 /// <summary>Returns the chosen suggestion action and its optional command.</summary>

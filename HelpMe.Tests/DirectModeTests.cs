@@ -21,6 +21,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using HelpMe.Application;
 using HelpMe.Models;
 using HelpMe.Services;
+using HelpMe.Services.Sqlite;
 using HelpMe.Services.OpenAi;
 using HelpMe.Views;
 
@@ -63,23 +64,23 @@ public sealed class DirectModeTests
         Assert.Equal(configured, await fixture.Database.LoadSettingsAsync(default));
     }
 
-    /// <summary>Keeps existing local preferences while introducing the requested default for the new setting.</summary>
+    /// <summary>Rejects version-four settings without modifying their saved preferences.</summary>
     [Fact]
-    public async Task Settings_VersionFour_AddsDirectModeWithoutReplacingPreferences()
+    public async Task Settings_VersionFour_IsRejectedWithoutReplacingPreferences()
     {
         using var fixture = new RegressionFixture();
         await fixture.Database.InitializeAsync(default);
         var original = (await fixture.Database.LoadSettingsAsync(default)) with { Language = "it", Theme = "green" };
         await fixture.Database.SaveSettingsAsync(original, default);
         await fixture.ScalarAsync("ALTER TABLE app_settings DROP COLUMN direct_mode_enabled; PRAGMA user_version = 4;");
-        await fixture.Database.InitializeAsync(default);
-        Assert.Equal(original, await fixture.Database.LoadSettingsAsync(default));
-        Assert.Equal(9L, await fixture.ScalarAsync("PRAGMA user_version;"));
+        await Assert.ThrowsAsync<UnsupportedDatabaseSchemaException>(() => fixture.Database.InitializeAsync(default));
+        Assert.Equal("it", await fixture.ScalarAsync("SELECT language FROM app_settings;"));
+        Assert.Equal(4L, await fixture.ScalarAsync("PRAGMA user_version;"));
     }
 
-    /// <summary>Persists the default-off session-summary preference and adds it safely to a version-five database.</summary>
+    /// <summary>Rejects version-five settings without modifying their saved preferences.</summary>
     [Fact]
-    public async Task Settings_VersionFive_AddsSessionSummaryWithoutReplacingPreferences()
+    public async Task Settings_VersionFive_IsRejectedWithoutReplacingPreferences()
     {
         using var fixture = new RegressionFixture();
         await fixture.Database.InitializeAsync(default);
@@ -88,10 +89,9 @@ public sealed class DirectModeTests
         await fixture.Database.SaveSettingsAsync(original, default);
         await fixture.ScalarAsync("ALTER TABLE app_settings DROP COLUMN show_session_summary_during_work; PRAGMA user_version = 5;");
 
-        await fixture.Database.InitializeAsync(default);
-
-        Assert.Equal(original, await fixture.Database.LoadSettingsAsync(default));
-        Assert.Equal(9L, await fixture.ScalarAsync("PRAGMA user_version;"));
+        await Assert.ThrowsAsync<UnsupportedDatabaseSchemaException>(() => fixture.Database.InitializeAsync(default));
+        Assert.Equal("it", await fixture.ScalarAsync("SELECT language FROM app_settings;"));
+        Assert.Equal(5L, await fixture.ScalarAsync("PRAGMA user_version;"));
     }
 
     /// <summary>Retains an explicitly enabled during-work summary preference across database reinitialization.</summary>
@@ -108,9 +108,9 @@ public sealed class DirectModeTests
         Assert.Equal(configured, await fixture.Database.LoadSettingsAsync(default));
     }
 
-    /// <summary>Adds the first-run script language safely to version-six settings while preserving every pre-existing preference.</summary>
+    /// <summary>Rejects version-six settings without changing their saved preferences.</summary>
     [Fact]
-    public async Task Settings_VersionSix_AddsScriptLanguageWithoutReplacingPreferences()
+    public async Task Settings_VersionSix_IsRejectedWithoutReplacingPreferences()
     {
         using var fixture = new RegressionFixture();
         await fixture.Database.InitializeAsync(default);
@@ -123,14 +123,10 @@ public sealed class DirectModeTests
         await fixture.Database.SaveSettingsAsync(original, default);
         await fixture.ScalarAsync("ALTER TABLE app_settings DROP COLUMN script_language; PRAGMA user_version = 6;");
 
-        await fixture.Database.InitializeAsync(default);
-
-        var migrated = await fixture.Database.LoadSettingsAsync(default);
-        Assert.Equal(original.Language, migrated.Language);
-        Assert.Equal(original.Theme, migrated.Theme);
-        Assert.Equal(original.ShowSessionSummaryDuringWork, migrated.ShowSessionSummaryDuringWork);
-        Assert.True(Enum.IsDefined<ScriptLanguage>(migrated.ScriptLanguage));
-        Assert.Equal(9L, await fixture.ScalarAsync("PRAGMA user_version;"));
+        await Assert.ThrowsAsync<UnsupportedDatabaseSchemaException>(() => fixture.Database.InitializeAsync(default));
+        Assert.Equal("it", await fixture.ScalarAsync("SELECT language FROM app_settings;"));
+        Assert.Equal("green", await fixture.ScalarAsync("SELECT theme FROM app_settings;"));
+        Assert.Equal(6L, await fixture.ScalarAsync("PRAGMA user_version;"));
     }
 
     /// <summary>Prevents countdown and execution for vetoed or incomplete reviews, including inconsistent score and severity.</summary>
@@ -158,8 +154,9 @@ public sealed class DirectModeTests
         var workflow = CreateWorkflow(new(15, CommandRiskLevel.Low, "Read-only", true, null), calls);
         var followUp = await workflow.RunAsync("direct-test", "Get-Location", AppSettings.Default, default, CommandExecutionMode.Direct);
         Assert.NotNull(followUp);
-        Assert.Contains("Analyze this result", followUp);
-        Assert.DoesNotContain("synthetic-secret", followUp);
+        Assert.Contains("If this result answers", followUp.Text);
+        Assert.DoesNotContain("synthetic-secret", followUp.Text);
+        Assert.DoesNotContain("synthetic-secret", followUp.Result.StandardOutput);
         Assert.Equal(new[] { "risk:True", "command_preview", "preview", "authorize:Direct", "approved", "execute", "result", "command_output" }, calls);
     }
 
@@ -197,7 +194,7 @@ public sealed class DirectModeTests
     [InlineData(10, "unexpected")]
     public void RiskParser_InvalidContract_Fails(int score, string level) =>
         Assert.Throws<OpenAiRequestException>(() => OpenAiResponseParser.ParseRiskAssessment(
-            $$"""{"score":{{score}},"level":"{{level}}","description_markdown":"Review"}"""));
+            $$"""{"score":{{score}},"level":"{{level}}","description_markdown":"Review","explanation_markdown":"Describes the command options."}"""));
 
     /// <summary>Shows the context override exactly at eighty percent and never for an unavailable budget.</summary>
     [Theory]
@@ -230,47 +227,49 @@ public sealed class DirectModeTests
         {
             calls.Add("execute");
             var approvedCommand = (ApprovedCommand)args[0]!;
-            var result = new CommandExecutionResult(approvedCommand.Text, 0, "password=synthetic-secret", "", false, false, 1);
+            var result = new CommandExecutionResult(approvedCommand.Text, 0, "password=synthetic-secret", "", false, false, 1)
+            {
+                Shell = approvedCommand.Shell
+            };
 
             return Task.FromResult(result);
         });
 
         var auditService = TestProxy.Create<IActivityAuditService>((method, args) =>
         {
-            calls.Add((string)args[1]!);
+            calls.Add(method.Name == "RecordCommandResultAsync" ? "command_output" : (string)args[1]!);
             return Task.CompletedTask;
         });
 
         var redactor = new SensitiveDataRedactor();
-        var authorizationView = TestProxy.Create<ICommandAuthorizationView>((method, args) =>
+        var authorizationView = TestProxy.Create<ICommandInteraction>((method, args) =>
         {
+            if (method.Name == "WaitForReviewAsync") return ((Func<CancellationToken, Task>)args[1]!)((CancellationToken)args[2]!);
+            if (method.Name == "EndInteraction") return null;
+            if (method.Name == "ShowNoticeAsync")
+            {
+                calls.Add("warning");
+                return Task.CompletedTask;
+            }
             if (method.Name == "BeginExecution")
             {
                 return TestProxy.Create<ICommandOutputSession>((member, _) =>
-                    member.Name == "get_StopToken" ? CancellationToken.None : null);
+                    member.Name switch
+                    {
+                        "get_StopToken" => CancellationToken.None,
+                        "get_RetainsStreamedOutput" => true,
+                        _ => null
+                    });
             }
 
             if (method.Name == "AuthorizeAsync")
             {
                 calls.Add($"authorize:{args[0]}");
                 onApproval?.Invoke();
-                return Task.FromResult(true);
+                return Task.FromResult(new CommandReviewDecision(CommandReviewAction.Execute));
             }
 
             calls.Add(method.Name == "RenderPreview" ? "preview" : "result");
-            return null;
-        });
-
-        var shellView = TestProxy.Create<IConsoleShellView>((method, args) =>
-        {
-            if (method.Name == "RunWithStatusAsync")
-            {
-                // Execute the supplied operation so the fake preserves the real workflow order.
-                var operation = (Delegate)args[1]!;
-                return operation.DynamicInvoke();
-            }
-
-            calls.Add("warning");
             return null;
         });
 
@@ -280,7 +279,6 @@ public sealed class DirectModeTests
             auditService,
             redactor,
             authorizationView,
-            shellView,
             new LocalizationService(),
             RegressionFixture.CreatePackagedPrompts());
     }

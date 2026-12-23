@@ -299,13 +299,6 @@ internal static partial class UiTextCatalog
             German: "Führt den YAML-Verbindungsprompt mit Fernschreiber-Effekt aus.",
             Spanish: "Ejecuta el prompt YAML de conexión con efecto teletipo.",
             Vietnamese: "Chạy prompt YAML kiểm tra kết nối với hiệu ứng máy đánh chữ."));
-        entries.Add("Help.Lenna", new(
-            English: "Show the bundled Lenna calibration portrait centered in the terminal. Works offline.",
-            Italian: "Mostra al centro del terminale il ritratto di calibrazione Lenna incluso. Funziona offline.",
-            French: "Affiche au centre du terminal le portrait de calibration Lenna fourni. Fonctionne hors ligne.",
-            German: "Zeigt das mitgelieferte Lenna-Kalibrierporträt mittig im Terminal. Funktioniert offline.",
-            Spanish: "Muestra centrado en el terminal el retrato de calibración Lenna incluido. Funciona sin conexión.",
-            Vietnamese: "Hiển thị ảnh chân dung hiệu chuẩn Lenna đi kèm ở giữa terminal. Hoạt động ngoại tuyến."));
         entries.Add("Help.ThirdParty", new(
             English: "Show direct dependencies and third-party licenses.",
             Italian: "Mostra dipendenze dirette e licenze di terze parti.",
@@ -327,13 +320,34 @@ internal static partial class UiTextCatalog
             German: "Verwendung: hm [Befehl] [Optionen]",
             Spanish: "Uso: hm [comando] [opciones]",
             Vietnamese: "Cách dùng: hm [lệnh] [tùy chọn]"));
+        entries.Add("Help.Lenna", new(
+            English: "Show the Lenna calibration image. Downloads it on first use.",
+            Italian: "Mostra l'immagine di calibrazione Lenna. La scarica al primo utilizzo.",
+            French: "Affiche l'image d'étalonnage Lenna. La télécharge à la première utilisation.",
+            German: "Zeigt das Lenna-Testbild an. Lädt es bei der ersten Verwendung herunter.",
+            Spanish: "Muestra la imagen de calibración Lenna. La descarga la primera vez.",
+            Vietnamese: "Hiển thị ảnh hiệu chuẩn Lenna. Tải ảnh xuống vào lần đầu sử dụng."));
+        entries.Add("Lenna.DownloadUnavailable", new(
+            English: "Could not download Lenna from GitHub. Check your internet connection and try --lenna again.",
+            Italian: "Impossibile scaricare Lenna da GitHub. Controlla la connessione a Internet e riprova con --lenna.",
+            French: "Impossible de télécharger Lenna depuis GitHub. Vérifiez votre connexion Internet et réessayez avec --lenna.",
+            German: "Lenna konnte nicht von GitHub heruntergeladen werden. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut mit --lenna.",
+            Spanish: "No se pudo descargar Lenna de GitHub. Comprueba tu conexión a Internet y vuelve a ejecutar --lenna.",
+            Vietnamese: "Không tải được Lenna từ GitHub. Hãy kiểm tra kết nối Internet và chạy lại --lenna."));
+        entries.Add("Lenna.Unavailable", new(
+            English: "Could not read the local 78 × 78 RGB Lenna image from '{0}'.",
+            Italian: "Impossibile leggere l'immagine Lenna locale in formato RGB 78 × 78 da '{0}'.",
+            French: "Impossible de lire l'image Lenna locale au format RVB 78 × 78 depuis « {0} ».",
+            German: "Das lokale Lenna-Bild im Format RGB 78 × 78 konnte nicht aus '{0}' gelesen werden.",
+            Spanish: "No se pudo leer la imagen Lenna local en formato RGB de 78 × 78 desde '{0}'.",
+            Vietnamese: "Không đọc được ảnh Lenna RGB 78 × 78 lưu trên máy tại '{0}'."));
         entries.Add("Help.Version", new(
-            English: "Show application and runtime versions.",
-            Italian: "Mostra le versioni dell'applicazione e del runtime.",
-            French: "Affiche les versions de l'application et du runtime.",
-            German: "Zeigt Anwendungs- und Laufzeitversionen.",
-            Spanish: "Muestra las versiones de la aplicación y del runtime.",
-            Vietnamese: "Hiển thị phiên bản ứng dụng và runtime."));
+            English: "Print the HelpMe version on one line.",
+            Italian: "Mostra la versione di HelpMe su una riga.",
+            French: "Affiche la version de HelpMe sur une ligne.",
+            German: "Zeigt die HelpMe-Version in einer Zeile an.",
+            Spanish: "Muestra la versión de HelpMe en una línea.",
+            Vietnamese: "Hiển thị phiên bản HelpMe trên một dòng."));
         entries.Add("Help.Where", new(
             English: "Show where hm is running from and offer folder actions.",
             Italian: "Mostra da dove viene eseguito hm e propone azioni sulla cartella.",

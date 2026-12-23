@@ -1,6 +1,6 @@
 # HelpMe command guide
 
-Ask `hm` a terminal question, check its answer, and choose whether to run a suggested command. `hm` means **help me** and works on Windows, Linux, and macOS.
+Ask `hm` a terminal question, check its answer, and choose whether to run a suggested command. `hm` means **help me** and works on Windows and Linux.
 
 ## Microsoft Store trial
 
@@ -18,9 +18,15 @@ See the [skills and memory guide](SKILLS_AND_MEMORY.md) before collecting messag
 
 ## Ask or choose a command
 
-Run `hm` without arguments to open the home menu. Press a number without Enter to
+Run `hm` without arguments to open the home menu. Move with the arrow keys and
+press Enter, or press a number to jump directly. From here you can
 chat about a command, write a script, diagnose an error, view memories, manage
-skills, change preferences, or open help. Press `0` or Esc to exit. Script and
+skills, change preferences, or open help. Press `A` for About, `T` for Theme,
+`F1` for help with the current task, or `7` for the full guide. Press `Ctrl+K`,
+`8` or `/` to search CLI tasks by what you want to do. On a full-screen
+terminal, choose **CLI preferences** to change [display settings](TERMINAL_THEMES.md#shared-display-preferences).
+During chat, `Ctrl+K` offers only display and history actions. Your draft stays in the editor.
+Press `0` or Esc to exit. Script and
 error prompts accept multiline pastes; leave the prompt empty to return to the
 menu. Finishing a selected workflow returns to the menu.
 
@@ -38,23 +44,19 @@ hm how do I list running dotnet processes?
 
 Put the question in quotes if it contains shell characters such as `|`, `>`, `$`, or `*`. This keeps your shell from treating them as part of a command.
 
-If `hm` needs more detail, it asks before suggesting a command. Choose
-**Clarify the request or continue in chat** to reply in the same conversation.
-If there are no commands and you're done, choose **Finish here**. Already in chat?
-Just type your reply, or `/exit` to leave. When input or output is piped or saved
-to a file, this follow-up menu doesn't open.
+An interactive question opens a chat in the same terminal. Reply at the next prompt, or type `/exit` to leave. A redirected question prints its answer and exits.
 
 ## Commands
 
 | Command | Aliases | Behavior |
 | --- | --- | --- |
-| `--query <text>` | `-q` or positional text | Answers one question. In a live terminal, you can continue in chat or review a suggested command. |
+| `--query <text>` | `-q` or positional text | Starts a conversation in a live terminal. A redirected question prints one answer. |
 | `--chat` | — | Starts a conversation about terminal work. |
 | `--remember <text>` | `/remember <text>` | Saves a note for future conversations. |
 | `--forget <id or description>` | `/forget <id or description>` | Finds a saved note and asks before deleting it. Descriptions may use AI to find matches. |
 | `--memories` | — | Opens the local memory manager to view, create, edit, or delete saved notes. |
-| `--direct <request>` | — | Forces direct execution for this session: risk review, five-second countdown, execution, and result analysis. Enabled by default; can be disabled in setup. |
-| `--shell <auto\|pwsh\|bash>` | `--shell=<value>` | Overrides the saved command shell for this invocation, including an explicit Auto override. |
+| `--direct <request>` | — | Forces direct mode for this session. After review, eligible commands run after a five-second countdown or ask for confirmation if the AI recommends a separate terminal. |
+| `--shell <auto\|pwsh\|bash\|cmd>` | `--shell=<value>` | Overrides the saved command shell for this invocation, including an explicit Auto override. |
 | `--diagnose [text]` | `--file <log>` or stdin | Explains an error or log excerpt and suggests what to check next. |
 | `--script <request>` | `--file <source>`, `--output <new-script>` | Creates or revises a script in your selected language for you to review, save, validate, or run once from a temporary file. |
 | `--plan <goal>` | `--plan --resume <id>` | Breaks a task into steps you can approve, check, and resume. |
@@ -65,16 +67,15 @@ to a file, this follow-up menu doesn't open.
 | `--reset` | `--reset all` | Resets setup and direct-mode flags. Add `all` to erase and recreate the local database, including settings, notes, usage, and conversation history. |
 | `--test-ai` | — | Checks that the configured model can answer a short request in your chosen language. |
 | `--costs` | — | Shows usage and cost estimates, refreshing public prices and any available organization costs. |
-| `--prepare-logs` | — | Creates a redacted support ZIP on the desktop with limited machine diagnostics and up to 14 available daily log files. It excludes the database, chats, memories, keys, environment values, user and computer names, and network addresses. Nothing is sent automatically. |
+| `--prepare-logs` | — | Creates a local ZIP on your desktop with technical diagnostics and up to seven redacted log files from the last seven days. Use About to review the fields and leave logs out. |
 | `--status` | — | Shows your settings and whether local storage is ready. |
 | `--about` | `about` | Shows the HELP ME banner, project information, author, and license. |
-| `--lenna` | `lenna` | Shows the bundled calibration portrait centered in the terminal, without an AI request. |
 | `--third-party` | — | Shows direct runtime packages, versions, and licenses. |
 | `--where` | `-where` | Prints the exact running executable and directory, then offers the native file manager or a change-directory command. |
 | `--path [install\|remove\|status]` | `--path=<action>` | Manages only the current executable directory in the persistent user PATH. |
 | `--install-font` | — | Runs the opt-in JetBrainsMono Nerd Font helper through an existing Oh My Posh installation. |
 | `--help` | `-h`, `/?` | Opens a keyboard guide with examples and sections for AI work, insight, setup, and safety. |
-| `--version` | `-v` | Shows application, .NET, and platform versions with links to the GitHub repository and creator site. |
+| `--version` | `-v` | Prints HelpMe and its version on one line. Use `--about` for technical details and links. |
 
 Use one main command at a time.
 
@@ -110,7 +111,14 @@ to pick colors or edit a theme file.
 
 ## Choose your command shell
 
-Open `hm --setup`, choose **Commands**, and set **Command shell** to Auto, PowerShell, or Bash. This choice is saved globally and is independent of the language used to generate scripts. Bash execution is available on Linux and macOS; Windows offers Auto and PowerShell.
+Open `hm --setup` and choose **Commands** to save your default shell. During a conversation, type `/shell` to see the current shell and available choices. Type `/shell pwsh` or say “switch to PowerShell” to change the shell for subsequent turns. The conversation continues in the same session.
+
+| Platform | Run reviewed commands | Generate for copying |
+| --- | --- | --- |
+| Windows 11 | PowerShell 7 or native Git Bash when Git for Windows is installed | CMD (Command Prompt) |
+| Linux | Bash or PowerShell 7 | |
+
+In CMD mode you can copy a suggested command into Command Prompt. HelpMe keeps local execution unavailable in this mode. Script generation has its own language preference.
 
 ```bash
 hm --shell bash "Show the current Git status"
@@ -118,7 +126,7 @@ hm --shell pwsh "Show the current Git status"
 hm --shell auto --chat
 ```
 
-An explicit `--shell` value wins for that invocation without overwriting Setup. Auto detects Bash or PowerShell from the Linux calling processes; it does not use the terminal emulator name or assume that `$SHELL` is your current shell. If detection is ambiguous, select Bash or PowerShell explicitly. Auto defaults to PowerShell on Windows and macOS. The exact interpreter appears in each command preview and is retained in saved plans. Recreate older plans that lack shell metadata.
+An explicit `--shell` value wins for that invocation without overwriting Setup. Auto detects Bash or PowerShell from the Linux calling processes; it does not use the terminal emulator name or assume that `$SHELL` is your current shell. If detection is ambiguous, select Bash or PowerShell explicitly. Auto defaults to PowerShell on Windows. The exact interpreter appears in each command preview and is retained in saved plans. Recreate older plans that lack shell metadata.
 
 Only a small set of literal Bash inspection commands can use the direct countdown. Expansion, redirection, compound commands, and unrecognized programs receive a high local score and need manual confirmation with direct mode disabled. Generated wrappers for script execution, syntax validation, file previews, and skill actions still require PowerShell 7, even when conversational commands use Bash.
 
@@ -173,41 +181,35 @@ hm about
 hm --about
 ```
 
-About shows the HELP ME banner, app version, build date and time in UTC, build
-machine, supported platforms, author, project links, and MIT license. In a supported live terminal of at least
-60 columns by 20 rows, it opens a fullscreen view. Up/Down and PgUp/PgDn scroll
-the content; Enter or Esc closes it and restores your terminal history.
-Small terminals and redirected output receive a scrolling view. Narrow windows
-and terminals without Unicode support use a compact HELP ME wordmark.
-The command works offline without setup or an API key.
+Press `A` on Home or run `hm --about`. About works offline without setup or an API key.
+It shows the product version, purpose, author, edition, credits and links.
+Scroll to see the build timestamp with its offset, Git commit, .NET runtime and platform.
+Use `hm --third-party` for library notices.
+
+In a supported live terminal of at least 32 columns and 12 rows, About opens a popup.
+Use the arrows, Page Up, Page Down, Home and End to read it.
+Press `V` to copy the version number alone. If the clipboard is unavailable,
+copy the displayed number manually. Press `M` for the VibeWare manifesto,
+`G` for HelpMe on GitHub or `U` for my site. Press Esc, A or Enter to close.
+Smaller terminals use scrolling output. Redirection gives you plain text with complete URLs.
+
+For support, press `L` to review the technical fields. Logs are off by default.
+Press `R` to include recent redacted logs or to leave them out again. Press Esc to
+return without writing a file. Press `S` to save a local ZIP in the diagnostics
+folder under your HelpMe data directory. Review it before using `E` to open a draft
+in your email client. The client may require you to attach the ZIP manually.
+You decide whether to send the message.
 
 `hm about` also works with different capitalization, such as `hm About`.
 Use `hm --query about` if you want to ask the AI about that word instead.
 
-## Check terminal image rendering
-
-```powershell
-hm lenna
-hm --lenna
-```
-
-This local command shows the bundled Lenna calibration portrait centered in the
-terminal. It works offline and needs neither first-run setup nor an API key.
-The picture fits the current window while preserving its proportions and the
-terminal's scrollback. Use a terminal with ANSI color support; a window that is
-too small produces a short explanation instead of a cropped picture.
-
-`hm lenna` also works with different capitalization. Use `hm --query lenna` or a
-longer question to ask the AI about Lenna. As elsewhere, use one command at a time.
-
 ## Complete the first-run welcome
 
-Run `hm` in an interactive terminal. The welcome guides you through four steps:
+Run `hm` in an interactive terminal. Setup has three steps. A progress bar shows which steps you have completed.
 
 1. Confirm the language suggested by your computer, or choose another of the six supported languages.
-2. Paste an OpenAI API key. Every character is masked with a dot. The screen links to the OpenAI key portal and the official creation guide. A short API request verifies the connection before the key is saved; this request can incur an API charge. You can retry without pasting the key again.
-3. Optionally enter a name or nickname.
-4. Choose whether to enable memories and, separately, collect redacted chat excerpts for learning. Chat collection starts off. You can also require confirmation before commands run.
+2. Verify your existing OpenAI API key or enter a new one in the masked field. The entry screen links to the OpenAI key portal and its creation guide. Verification sends a short request to OpenAI and can incur an API charge. You can retry with the same key.
+3. Set your preferences. You can enter your own nickname and choose the assistant’s name. Press Enter to keep the suggested name or type your own. You can also enable memories and separately allow collection of redacted chat excerpts for learning. Collection starts off. Choose automatic execution for eligible commands after a five-second countdown or confirmation before each command.
 
 On Windows, entered keys are stored in Windows Credential Manager for your Windows
 account, rather than written to settings, SQLite, or user environment variables.
@@ -216,16 +218,10 @@ The verified key is available immediately, without restarting your terminal.
 On source builds for other operating systems, entered keys last only for the current
 process. Configure your shell or secret manager before starting another session.
 
-The welcome saves your language and optional name as you progress. Leaving early
-does not mark setup complete. The next run offers any already saved key for
-verification. Press Ctrl+C to cancel, including while a connection check is running.
-The check times out after 30 seconds.
-
-In an interactive terminal that supports a disposable alternate buffer, each
-completed step collapses to one compact header while the active step keeps its
-instructions and choices. The step header uses a horizontal color gradient to make
-the current position clear. Terminals without that capability keep the same guided
-choices in scrolling output without clearing the main terminal history.
+HelpMe saves your language after the first step and your preferences after the
+third. If you leave early, the next run offers any saved key for verification.
+Press Ctrl+C to cancel. The connection check times out after 30 seconds.
+In a terminal that supports the alternate screen, one setup dialog stays over Home as you move through the wizard. Closing the dialog restores your terminal history. Smaller or simpler terminals use scrolling prompts.
 
 “Dreaming” means reviewing collected chat excerpts to propose useful memories.
 Excerpts are stored locally with recognizable secrets obscured; relevant excerpts
@@ -233,17 +229,15 @@ are sent to OpenAI during analysis. You review the resulting proposals before th
 become memories. This opt-in controls learning collection, not the separate local
 activity and usage records. Use `hm --learning` to manage learning.
 
-Skills remain disabled until you enable them with `hm --skills`. The final welcome
-screen suggests a first question, chat, and diagnosis command. It offers **Open the
-PDF guide** to open the installed [two-page command guide](../output/pdf/helpme-quick-reference.pdf)
-in your default PDF reader. **Finish** is selected by default. The English PDF is
-included with the app at `docs/helpme-quick-reference.pdf` beside the executable,
-works offline, and can be opened again from **Command guide (PDF)** in `hm --help`
-without setup or an API key. The final screen also shows
-`hm --status`, `hm --prepare-logs`, `hm --help`, and `hm --setup` as recovery and
-configuration paths. It does not open general settings or send an initial chat
-request automatically. Once the command alias or PATH is configured, you can use
-`hm` from any terminal directory.
+After setup, choose **Try my first command in chat** to preview a command that lists up to ten entries in the current directory. You can run it, copy it, or cancel it. The chat stays open for your next request. Use `/exit` to leave it.
+
+In the Home catalog, search for “spent” to find AI costs. Choose a result with the arrow keys and Enter. HelpMe asks for any paths or other values the task needs. The result stays visible until you press Enter to return to Home.
+
+**Open the main menu** takes you straight into HelpMe. If a specific
+command opened setup, choose **Finish** and enter the command again when ready.
+**Open the PDF guide** opens the offline [two-page command guide](../output/pdf/helpme-quick-reference.pdf)
+in your default reader. You can reopen it from **Command guide (PDF)** in
+`hm --help` and change your preferences in `hm --setup`.
 
 With the Windows MSIX installed and its `hm` execution alias enabled, the final
 step also offers an unchecked desktop shortcut option. Selecting it creates a
@@ -275,9 +269,7 @@ Its context window is how much text it can work with at once.
 | Characters per user message | `500`–`100,000`; default `16,000`. |
 | Share of the model context window | `10`–`95%`; default `70%`. |
 
-Use the sidebar to open Conversation for its four limits, Commands for execution
-limits, or any other section. General contains language; AI contains availability,
-model preferences, advisory command review, and caching. Credentials contains key
+Open Conversation to adjust its four limits. In Commands, choose a shell, a confirmation mode, AI review, and output limits. On narrower terminals, open a section with Enter and return to the section list with Esc. General contains the language setting. AI contains availability, model preferences, and caching. Credentials contains key
 replacement and an optional connection check. Personalization contains your
 optional name or nickname, personal instructions, and location preference.
 Save applies all draft changes directly; Cancel keeps the previous settings.
@@ -288,6 +280,9 @@ To change what the assistant calls you, open `hm --setup`, choose Personalizatio
 enter your name or nickname, and Save. It is optional and never guessed from your
 account, computer, or memories. It is shared only with OpenAI questions and chat.
 Clear the field and Save to stop adding it; earlier conversations and history remain.
+
+In the same Personalization section, **Assistant name** controls the label above
+responses and in the local turn navigator. This label stays on your computer.
 
 The AI section also lists supported models and cached standard token prices per
 million tokens, with the selected model highlighted. Prices cover input, cached
@@ -420,10 +415,13 @@ HelpMe helps with terminal tasks. It doesn't generate images or write, edit, or 
 
 ## Keep a conversation moving
 
+The chat status bar shows your operating system (Windows or Linux) and the shell
+that will run command suggestions. To show the icons for the platform and active shell, select a Nerd Font in your terminal,
+then enable **Nerd Font icons** in **Settings → Personalization** and save.
+`HELPME_NERD_FONT=1` enables the icons for the current invocation. Use `--no-emoji` for text labels.
+
 Direct execution is enabled by default for questions and chat. To switch back to
-an approval prompt for each command, open `hm --setup`, select **AI**, turn off
-**Direct execution (5-second countdown)**, and save. The setting is also available
-in `hm --ai-settings`.
+an approval prompt for each command, open `hm --setup`, select **Commands**, enable manual confirmation, and save.
 
 ### Use direct execution
 
@@ -442,28 +440,39 @@ Each proposed command goes through the same pipeline:
 2. Show the exact command, risk assessment, and output-sharing notice. High,
    critical, or unknown risk blocks execution. An unavailable or invalid AI review
    also blocks execution; a low score never overrides a high severity label.
-3. For an eligible command, show a progress bar counting down from five seconds.
-   **Enter** runs it immediately. **Esc** cancels the current command chain;
-   **Ctrl+C** cancels the application. The countdown remains active with `--no-animation`.
-4. Run the command with the existing timeout and output limits, then send bounded,
-   redacted output back to the AI to analyze the result in the same conversation.
-   Any next command must pass its own review and countdown.
+3. When the AI recommends where to run the command, the preview shows its choice
+   and a short reason. If it recommends using your own terminal, HelpMe asks for
+   your choice instead of starting the countdown. This advice leaves the risk
+   checks in effect. For other eligible commands, a progress bar counts down from
+   five seconds. **Enter** runs the command immediately, **Esc** cancels the chain,
+   and **Ctrl+C** cancels the application. The countdown also works with `--no-animation`.
+4. Watch stdout and stderr as the process writes them. In an interactive ANSI terminal, one status line updates every second during silence. It shows elapsed time and the time since the last output. Esc requests a stop. After the process exits, the AI receives bounded, redacted output unless you supplied a reply.
+   Each subsequent command goes through its own review.
 
-A single command proposal goes straight to review. If the AI offers multiple
-alternatives, choose one first; there is no extra execution confirmation afterward.
-When the answer needs clarification or has no command, the usual finish/continue
-choices remain available. A chain stops after eight executed commands and returns
+When you run a command in HelpMe, it captures stdout and stderr. The chat command dialog labels the two streams separately. If the command asks a question through stdin, type or paste your answer and press **Enter**. **Ctrl+D** sends any remaining draft and closes stdin. When the process ends, you can read the result above the chat prompt. If you send a reply, both streams stay local. Commands longer than 8,000 characters use stdin to carry the reviewed script itself.
+
+In chat and one-off questions, choose **Edit command** during manual review or press **E** during the direct countdown. The editor opens with the exact command. Press **Enter** to review your draft again, or **Esc** to cancel it. Every revision receives a fresh risk assessment and approval or countdown in the same shell and working directory.
+
+Choose **Explain command** or press **?** during the countdown to read what the command and its options do. The timer stops while you read. Return to the preview to start a fresh countdown. A detailed explanation can request an AI review when one is unavailable locally.
+
+Choose **Use my terminal** when a command needs direct keyboard input or asks for credentials. You can also press **T** when the shortcut appears in the preview or in the chat recovery menu after a failed command. HelpMe offers to copy the reviewed command and shows its shell and working directory. Paste and run the command in that shell and directory. The output stays in your terminal.
+
+In direct mode, a single command goes straight to review. When there is a menu, pick a command to open its preview, copy it, or put it in the chat prompt as an editable `/run` draft. Submitting the draft starts the normal review.
+When the answer needs clarification or has no command, type your reply directly. A chain stops after eight executed commands and returns
 to chat so you can review the result before sending another request.
 
-Direct mode needs an interactive terminal. Turn it off in setup before redirecting
-ordinary question output. `--yes` does not authorize commands or bypass a risk block.
+Explicit `--direct` needs an interactive terminal. Redirected ordinary questions return a single answer with execution disabled. `--yes` does not authorize commands or bypass a risk block.
 Plans and skill actions retain their existing individual approvals.
 
 ### Session summary
 
-The session summary is hidden by default between answers and commands. It appears
-once when the question, command chain, or chat ends. `/status` and `/context` show it
-on demand. You can still ask to show it after each answer.
+When a question, command chain, or chat ends, HelpMe shows how many commands
+ran and how many you declined or interrupted. If none ran, you see one short
+message. The closing line includes an estimated cost when the session incurred a
+charge, or shows that pricing is unavailable for recorded usage.
+
+Use `/status` or `/context` for detailed usage and context. You can also ask
+to see those details after each answer.
 
 At **80% of the operating context budget**, the summary appears even if you asked
 to hide it. The threshold uses the conversation's effective budget, not the model's
@@ -476,6 +485,15 @@ commands. The reminder appears once, including when a question continues into ch
 
 | Control | Behavior |
 | --- | --- |
+| `/cd` or `/cd <path>` | Shows or changes this chat’s working directory. Relative paths start in the last selected folder. Paths may contain spaces. |
+| `/mode ask` or `/mode auto` | Selects manual confirmation or the five-second countdown for this chat. Add `default` to save the choice for future chats. |
+| `/goal <text>` | Sets the goal for the current chat. |
+| `/goal` | Shows the current goal. |
+| `/done` | Closes the current goal. |
+| `/results` or `/results N` | Lists the 12 most recent command results or opens the captured output for result N. |
+| `/suspend` | Saves the current conversation and recent results locally, then exits. |
+| `/resume` | Restores the last suspended session in a fresh `hm --chat`. |
+| `/retry` | Opens the last failed command for editing in its original shell and folder. Review the edited command before running it. `/clear` discards the draft. |
 | `/run <command>` | Shows the exact command and checks risks. Uses the active session's direct countdown or manual approval. Captured output is analyzed in a follow-up. |
 | `/remember <text>` | Saves a note for future conversations. |
 | `/memories` | Lists saved notes and their IDs. |
@@ -486,6 +504,8 @@ commands. The reminder appears once, including when a question continues into ch
 | `/exit` | Ends the conversation. |
 | `Esc` | Closes help or cancels the current interactive command without saving unfinished settings. |
 | `Ctrl+C` | Cancels the whole application and returns exit code `130`. |
+
+Use `/suspend` when you want to leave the terminal and return later. In a fresh `hm --chat`, use `/resume` to recover your context, active goal, shell, working directory and the latest 12 results. Use `/results` to browse or `/results 1` to read an entry. HelpMe redacts recognized credentials from saved context and output. The checkpoint stays in the local session ledger. Each new command uses your current approval mode.
 
 Every `/run` command requires a live terminal and the active session's authorization gate.
 
@@ -617,7 +637,7 @@ query and chat; scripts, plans, and diagnostics have their own input budgets.
 
 See [memory, costs, and caching](OPENAI_COSTS_AND_CACHING.md) for more detail.
 
-In manual mode, **Do not execute commands** is the default menu choice. Picking a command opens its preview and approval prompt. In direct mode, a single suggestion proceeds to risk review and the cancellable countdown; multiple alternatives still require a selection.
+In manual mode, **Do not execute commands** is the default menu choice. Picking a command opens its preview and approval prompt. In direct mode, a single suggestion proceeds to risk review. Choose a suggestion first if the menu offers several.
 
 ## First run and redirected output
 
@@ -666,3 +686,4 @@ The prompt YAML resources remain beside the application because they are version
 | `1` | The app, AI request, data storage, or a validation check failed. |
 | `2` | Invalid command, or setup is needed but no interactive terminal is available. |
 | `130` | Operation cancelled with Ctrl+C. |
+

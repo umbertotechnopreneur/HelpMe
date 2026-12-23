@@ -2,17 +2,50 @@
 
 If you're looking through the code, start here. HelpMe is a .NET 10 console app that answers terminal questions, keeps notes you choose to save, and asks before running commands. It runs when you start `hm` and closes when you leave.
 
+## Process and data boundaries
+
 ```mermaid
-flowchart LR
-    U["User · hm"] --> A["Application flow"]
-    A --> V["Spectre views"]
-    A --> S["Services"]
-    S --> O["OpenAI Responses API"]
-    S --> P["Official pricing and Costs API"]
-    S --> D["SQLite history and settings"]
-    S --> L["Serilog files"]
-    S --> C["Approved PowerShell command"]
-    Y["Localized YAML prompts"] --> S
+flowchart TB
+    accTitle: HelpMe modules and data boundaries
+    accDescr: Terminal views send input to application workflows. Services exchange filtered context with OpenAI and retain redacted local records. Approved commands run as child processes.
+    USER["User at the terminal"]
+    subgraph APP["hm · .NET 10 console process"]
+        VIEW["Spectre.Console views<br/>Input, settings and previews"]
+        FLOW["Application workflows<br/>Conversation turns, session operations, and authorization"]
+        STATE["Models<br/>Settings, active turns and usage"]
+        AI["OpenAI and context services<br/>Select notes and assemble requests"]
+        LOCAL["Persistence and audit services<br/>Save settings and redact records"]
+        EXEC["Execution service<br/>Check authorization and bound output"]
+    end
+    subgraph DISK["Local application files"]
+        YAML["Localized YAML instructions"]
+        DB["SQLite<br/>Settings, notes, history, and audit"]
+        LOG["Serilog diagnostics"]
+    end
+    PROVIDER["OpenAI<br/>Responses, pricing and optional Costs API"]
+    CHILD["Reviewed shell process<br/>Current-user privileges"]
+
+    USER <-->|"Input and display"| VIEW
+    VIEW <-->|"User intent and render values"| FLOW
+    FLOW <-->|"Session state"| STATE
+    FLOW -->|"Question and eligible context"| AI
+    FLOW -->|"Settings and activity"| LOCAL
+    FLOW -->|"ApprovedCommand"| EXEC
+    YAML -->|"Selected language and version"| AI
+    AI <-->|"Request, response and usage"| PROVIDER
+    AI -->|"Read notes and record requests"| LOCAL
+    LOCAL <-->|"Settings and redacted records"| DB
+    LOCAL -->|"Diagnostic events"| LOG
+    EXEC <-->|"Authorized input and bounded output"| CHILD
+
+    classDef native fill:#e6effb,stroke:#315a92,color:#18334f
+    classDef model fill:#dcf0e9,stroke:#20766a,color:#143e38
+    classDef external fill:#fff0d8,stroke:#9b6218,color:#51330e
+    classDef storage fill:#ece8f7,stroke:#69518f,color:#302347
+    class USER,VIEW native
+    class FLOW,STATE,AI,LOCAL,EXEC model
+    class PROVIDER,CHILD external
+    class YAML,DB,LOG storage
 ```
 
 ## Where things live
@@ -20,15 +53,13 @@ flowchart LR
 - `Models/` holds the data types for settings, AI usage, prices, command approval, notes, status, and history. These types are immutable: code creates new values rather than changing them in place.
 - `Services/` owns SQLite, OpenAI, pricing, prompt loading, localization, recent conversation memory, saved notes, command risk, command execution, secrets, PATH, font support, redaction, and cost calculation.
 - `Views/` owns Spectre.Console rendering and user input. Views do not call OpenAI, SQLite, or PowerShell.
-- `Application/` brings services and views together to guide a conversation or an approved command. Other layers keep those jobs separate.
+- `Application/` runs conversation turns, checkpoint operations, and command authorization. The CLI maps typed results to terminal messages and parses slash commands before calling those operations.
 - `Infrastructure/` resolves local application paths.
 - `/prompt` contains versioned runtime instructions and metadata. `/prompts` contains contributor-facing development prompts and is not sent by the application.
 
 `Program.cs` connects these parts using `Microsoft.Extensions.DependencyInjection`. Application code logs through `ILogger<T>`. Serilog is set up only in `Program.cs`, where the app is assembled.
 
 `SetupWorkflow` handles settings and API key forms. `InstallationWorkflow` handles reviewed PATH, app-location, and font actions. `ApplicationActivityRecorder` tries to record activity outside a session without blocking completed work if recording fails. `AuditSessionScope` opens and closes sessions, records their outcome, and cleans up after cancellation.
-
-`LennaWorkflow` is a small local display path. The composition root selects it before resolving the main application's settings, theme files, or AI configuration. Its service reads a bounded embedded RGB resource, and its passive view centers a Spectre canvas. It opens no database, calls no provider, and does not clear terminal history.
 
 `HelpWorkflow` also runs before that initialization. Explicit help opens navigable sections in a supported live terminal and keeps grouped scrolling output elsewhere. Invalid command lines use the scrolling reference so the error remains visible. Terminal views use open layouts and separators; cards require an explicit product request.
 
@@ -56,29 +87,75 @@ The views keep this presentation separate from command parsing and execution.
 
 ```mermaid
 sequenceDiagram
-    participant User
-    participant App
-    participant Memory
-    participant OpenAI
-    participant SQLite
+    accTitle: One HelpMe question from terminal input to answer
+    accDescr: HelpMe selects local notes and bounds the retained context. It records redacted events and renders the response.
+    actor User
+    participant App as Chat workflow
+    participant Memory as Turn buffer
+    participant DB as SQLite
+    participant AI as OpenAI Responses
 
-    User->>App: hm question or chat turn
-    App->>SQLite: Select saved notes locally
-    App->>Memory: Reserve instructions and notes, then add user message
-    Memory-->>App: Snapshot and prune count
-    App->>OpenAI: YAML instruction + protected preamble + runtime snapshot + selected notes + active messages
-    OpenAI-->>App: Structured Markdown answer + cited command candidates + usage
-    App->>SQLite: Redacted request and ordered session events
-    App-->>User: Markdown answer + cost/context status
+    User->>App: Ask or send a chat turn
+    App->>DB: Read eligible notes
+    DB-->>App: Return notes for local selection
+    App->>Memory: Reserve context, then add the turn
+    alt Turn fits the input budget
+        Memory-->>App: Return active turns and prune count
+        App->>AI: Send instructions, context, notes and turns
+        AI-->>App: Return answer, commands and usage
+        App->>DB: Record redacted request and events
+        App-->>User: Show answer and usage
+    else Fixed context and turn exceed the budget
+        Memory-->>App: Return limit error
+        App-->>User: Explain limit and keep chat open
+    end
 ```
 
 The Responses request sets `store=false`. For chat and single queries, the instruction includes only a privacy-filtered runtime context (working directory, platform/shell, CPU, physical memory, and an available GPU label) so terminal guidance matches the active machine; it excludes account, host, network, serial, and secret data. `OpenAiService` owns HTTP, auditing, persistence, and pricing; small request-builder and response-parser components isolate the provider protocol and are tested without network access. Stable YAML instructions precede changing conversation content. Prompt cache routing is enabled by default and usage details are read from the provider response.
 
-One HTTP deadline covers sending and reading the bounded response body, and recorded duration includes body delivery. Runtime context requests PowerShell 7 syntax on Windows, Linux, and macOS, with paths appropriate to the host.
+One HTTP deadline covers sending and reading the bounded response body, and recorded duration includes body delivery. Runtime context requests PowerShell 7 syntax with paths appropriate to the host. The app supports Windows and Linux; any remaining macOS-specific behavior is unmaintained.
 
-The system prompts constrain the assistant to Windows, macOS, and Linux console help. They explicitly exclude image generation and ordinary prose editing. An optional setup preamble is Unicode-normalized, capped at 500 words, screened for multilingual instruction overrides and role forgery, and enclosed in a dedicated untrusted-data block. The localized YAML prompt tells the model to apply only compatible style or format preferences from that block. The Responses API uses a strict JSON schema for the rendered Markdown answer and any cited command candidates. The model has no tool or process-execution capability.
+The system prompts can answer Windows, macOS, and Linux console questions. This does not imply that the HelpMe application supports running on macOS. The prompts explicitly exclude image generation and ordinary prose editing. An optional setup preamble is Unicode-normalized, capped at 500 words, screened for multilingual instruction overrides and role forgery, and enclosed in a dedicated untrusted-data block. The localized YAML prompt tells the model to apply only compatible style or format preferences from that block. The Responses API uses a strict JSON schema for the rendered Markdown answer and any cited command candidates. The model has no tool or process-execution capability.
 
 ## What happens when you approve a command
+
+```mermaid
+flowchart TB
+    accTitle: HelpMe command authorization
+    accDescr: A local workflow evaluates risk and shows a preview. Manual confirmation or an eligible direct countdown precedes execution.
+    INPUT["Command candidate<br/>Capture exact text locally"]
+    RISK["Assess local risk<br/>Add advisory AI review when required or enabled"]
+    MODE{"Authorization mode"}
+    MANUAL["Show exact command and output-sharing notice<br/>Ask for confirmation"]
+    DIRECT{"Complete review below high risk?"}
+    WAIT["Show the same preview<br/>Run five-second countdown"]
+    APPROVED["Issue ApprovedCommand<br/>Bind the reviewed interpreter"]
+    RUN["Run with timeout and output limits<br/>Show local stdout and stderr"]
+    STOP["Stop without executing"]
+    RESULT["Keep bounded, redacted evidence<br/>Audit and follow-up"]
+
+    INPUT --> RISK --> MODE
+    MODE -->|"Manual"| MANUAL
+    MODE -->|"Direct"| DIRECT
+    DIRECT -->|"Yes"| WAIT
+    DIRECT -->|"High, critical, unknown or incomplete"| STOP
+    MANUAL -->|"Confirmed"| APPROVED
+    MANUAL -->|"Declined or canceled"| STOP
+    WAIT -->|"Countdown completes"| APPROVED
+    WAIT -->|"Canceled"| STOP
+    APPROVED -->|"Valid authorization"| RUN
+    APPROVED -->|"Authorization expired"| STOP
+    RUN --> RESULT
+
+    classDef native fill:#e6effb,stroke:#315a92,color:#18334f
+    classDef model fill:#dcf0e9,stroke:#20766a,color:#143e38
+    classDef external fill:#fff0d8,stroke:#9b6218,color:#51330e
+    classDef storage fill:#ece8f7,stroke:#69518f,color:#302347
+    class INPUT,MANUAL,WAIT native
+    class RISK,MODE,DIRECT,APPROVED,STOP model
+    class RUN external
+    class RESULT storage
+```
 
 1. `/run` captures the exact proposed PowerShell text.
 2. A conservative local rule produces a risk score and description.
@@ -96,18 +173,22 @@ At exit, including cancellation, the workflow refreshes the snapshot from curren
 
 ## How data is saved
 
-SQLite uses WAL mode, foreign keys, integer microdollars, UTC timestamps, and schema version `5`. Initialization upgrades older supported databases in a transaction, retaining settings and history. Version 5 adds the default-on `direct_mode_enabled` preference; version 4 made every saved note global. A database from a newer schema is rejected.
+SQLite uses WAL mode, foreign keys, integer microdollars, UTC timestamps, and schema version `12`. Initialization creates the current schema in an empty database. An existing database with an unsupported version produces an error and keeps its data.
+
+Persistence contracts cover settings, pricing, usage, audit, and conversation history. They share the same SQLite database. Setup and first-run personalization commit application preferences and reviewed feature changes in one transaction. Setup applies requested credential updates after that commit and reports any failed credential separately.
 
 | Table | Purpose |
 | --- | --- |
 | `app_settings` | Singleton non-secret setup and memory settings. |
-| `persistent_memories` | Saved note text, ID, last-updated timestamp, and a compatibility scope column written as `global`. |
+| `persistent_memories` | Saved global note text, ID, and last-updated timestamp. |
 | `ai_model_pricing` | Daily normalized model price snapshots. |
 | `organization_costs` | Optional admin Costs API buckets. |
 | `sync_state` | Named synchronization timestamps. |
 | `ai_requests` | One normalized provider call, usage, estimated cost, IDs, redacted latest prompt/response, and outcome. |
 | `ai_sessions` | Session header, model, language, kind, and lifecycle. |
 | `ai_session_events` | Ordered flexible JSON prompt, response, command, output, pruning, and error events. |
+| `chat_checkpoints` | The goal, context, shell, working directory, and results for a suspended conversation. |
+| `chat_command_results` | Recent command results with typed status, output, and timing fields. |
 | `activity_audit` | Flexible JSON records for setup, authorization, PATH, font, status, and other user activity. |
 
 JSON is checked before saving, and recognizable secrets are removed from fields and strings. SQLite errors are logged. A failure to record activity doesn't replace an answer already received from OpenAI.
@@ -156,6 +237,7 @@ The latest response's provider input/output counters are kept separately in `Con
 
 - The managed application, SQLite, OpenAI client, rendering, and memory are platform-neutral.
 - Authorized commands require PowerShell 7 on every platform.
-- Windows setup can persist API keys in current-user environment variables; Unix setup provides export guidance and does not edit a secret profile.
+- Windows setup stores API keys in Windows Credential Manager for the current user. Unix setup provides export guidance for future sessions.
 - PATH persistence uses the Windows user environment or one marked Unix profile block.
 - Automatic Nerd Font installation is an optional Windows helper; other platforms receive manual guidance.
+

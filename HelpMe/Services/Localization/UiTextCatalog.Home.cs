@@ -26,6 +26,168 @@ internal static partial class UiTextCatalog
     /// <summary>Adds the home menu and optional desktop launcher copy in all six supported languages.</summary>
     private static void AddHomeEntries(Dictionary<string, LocalizedText> entries)
     {
+        entries.Add("Home.Return", new(
+            "Press Enter to return to Home.", "Premi Invio per tornare alla Home.", "Appuyez sur Entrée pour revenir à l’accueil.",
+            "Drücke Enter, um zur Startseite zurückzukehren.", "Pulsa Intro para volver al inicio.", "Nhấn Enter để quay lại trang chủ."));
+        entries.Add("Home.Catalog", new(
+            "All CLI tasks", "Tutte le funzioni CLI", "Toutes les fonctions CLI",
+            "Alle CLI-Aufgaben", "Todas las funciones CLI", "Tất cả tác vụ CLI"));
+        entries.Add("Home.CatalogHint", new(
+            "Search by what you want to do or by command.", "Cerca per attività o per nome del comando.", "Recherchez par tâche ou par commande.",
+            "Nach Aufgabe oder Befehl suchen.", "Busca por tarea o comando.", "Tìm theo việc muốn làm hoặc tên lệnh."));
+        entries.Add("Catalog.Search", new(
+            "What do you want to do?", "Cosa vuoi fare?", "Que voulez-vous faire ?",
+            "Was möchtest du tun?", "¿Qué quieres hacer?", "Bạn muốn làm gì?"));
+        entries.Add("Catalog.Keys", new(
+            "Type to search · ↑/↓ select · Enter open · Esc back", "Scrivi per cercare · ↑/↓ scegli · Invio apri · Esc indietro", "Tapez pour chercher · ↑/↓ choisir · Entrée ouvrir · Échap retour",
+            "Tippen zum Suchen · ↑/↓ wählen · Enter öffnen · Esc zurück", "Escribe para buscar · ↑/↓ elegir · Intro abrir · Esc volver", "Gõ để tìm · ↑/↓ chọn · Enter mở · Esc quay lại"));
+        entries.Add("Catalog.Empty", new(
+            "No matching tasks. Try another word.", "Nessuna attività trovata. Prova un’altra parola.", "Aucune tâche trouvée. Essayez un autre mot.",
+            "Keine Aufgabe gefunden. Anderes Wort versuchen.", "Ninguna tarea coincide. Prueba otra palabra.", "Không tìm thấy tác vụ. Hãy thử từ khác."));
+        entries.Add("Catalog.Optional", new(
+            "optional", "facoltativo", "facultatif",
+            "optional", "opcional", "không bắt buộc"));
+        entries.Add("Catalog.Script.Description", new(
+            "Describe a new script or the changes to make to an existing one.",
+            "Descrivi un nuovo script o le modifiche da fare a uno esistente.",
+            "Décrivez un nouveau script ou les modifications à apporter à un script existant.",
+            "Beschreibe ein neues Skript oder die Änderungen an einem vorhandenen Skript.",
+            "Describe un script nuevo o los cambios que quieres hacer en uno existente.",
+            "Mô tả một tập lệnh mới hoặc những thay đổi cần thực hiện với tập lệnh có sẵn."));
+        entries.Add("Catalog.Ask", new(
+            "Ask how to do something in the terminal", "Chiedere come fare qualcosa nel terminale", "Demander comment faire dans le terminal",
+            "Fragen, wie etwas im Terminal geht", "Preguntar cómo hacer algo en la terminal", "Hỏi cách làm việc trong terminal"));
+        entries.Add("Catalog.Direct", new(
+            "Run a command from a request", "Eseguire un comando da una richiesta", "Exécuter une commande à partir d’une demande",
+            "Befehl anhand einer Anfrage ausführen", "Ejecutar un comando desde una petición", "Chạy lệnh từ một yêu cầu"));
+        entries.Add("Catalog.DiagnoseFile", new(
+            "Explain an error in a log file", "Capire un errore in un file di log", "Expliquer une erreur dans un journal",
+            "Fehler in einer Protokolldatei erklären", "Explicar un error en un archivo de registro", "Giải thích lỗi trong tệp nhật ký"));
+        entries.Add("Catalog.Plan", new(
+            "Plan a task step by step", "Pianificare un’attività passo per passo", "Planifier une tâche par étapes",
+            "Aufgabe schrittweise planen", "Planificar una tarea paso a paso", "Lập kế hoạch từng bước"));
+        entries.Add("Catalog.Resume", new(
+            "Resume a saved plan", "Riprendere un piano salvato", "Reprendre un plan enregistré",
+            "Gespeicherten Plan fortsetzen", "Reanudar un plan guardado", "Tiếp tục kế hoạch đã lưu"));
+        entries.Add("Catalog.Copy", new(
+            "Preview copying files", "Vedere un’anteprima della copia dei file", "Prévisualiser la copie de fichiers",
+            "Kopieren von Dateien vorab ansehen", "Previsualizar la copia de archivos", "Xem trước việc sao chép tệp"));
+        entries.Add("Catalog.Move", new(
+            "Preview moving files", "Vedere un’anteprima dello spostamento dei file", "Prévisualiser le déplacement de fichiers",
+            "Verschieben von Dateien vorab ansehen", "Previsualizar el traslado de archivos", "Xem trước việc di chuyển tệp"));
+        entries.Add("Catalog.Rename", new(
+            "Preview renaming files", "Rinominare file in anteprima", "Prévisualiser le renommage de fichiers",
+            "Umbenennen von Dateien vorab ansehen", "Previsualizar el cambio de nombre de archivos", "Xem trước việc đổi tên tệp"));
+        entries.Add("Catalog.Delete", new(
+            "Preview deleting files", "Vedere quali file verrebbero cancellati", "Voir quels fichiers seraient supprimés",
+            "Zu löschende Dateien vorab ansehen", "Ver qué archivos se borrarían", "Xem trước các tệp sẽ bị xóa"));
+        entries.Add("Catalog.Remember", new(
+            "Save a memory", "Salvare un ricordo", "Enregistrer un souvenir",
+            "Erinnerung speichern", "Guardar un recuerdo", "Lưu một ghi nhớ"));
+        entries.Add("Catalog.Forget", new(
+            "Forget a saved memory", "Dimenticare un ricordo salvato", "Oublier un souvenir enregistré",
+            "Gespeicherte Erinnerung vergessen", "Olvidar un recuerdo guardado", "Xóa một ghi nhớ đã lưu"));
+        entries.Add("Catalog.Learning", new(
+            "Manage learning and collected memories", "Gestire apprendimento e raccolta dei ricordi", "Gérer l’apprentissage et la collecte de souvenirs",
+            "Lernen und Erinnerungserfassung verwalten", "Gestionar aprendizaje y recopilación de recuerdos", "Quản lý việc học và thu thập ghi nhớ"));
+        entries.Add("Catalog.Proposals", new(
+            "Review suggested memories", "Esaminare i ricordi proposti", "Examiner les souvenirs proposés",
+            "Vorgeschlagene Erinnerungen prüfen", "Revisar recuerdos propuestos", "Xem lại ghi nhớ được đề xuất"));
+        entries.Add("Catalog.Dream", new(
+            "Review memory consolidation", "Rivedere il consolidamento della memoria", "Examiner la consolidation de la mémoire",
+            "Gedächtniskonsolidierung prüfen", "Revisar la consolidación de memoria", "Xem lại việc tổng hợp ghi nhớ"));
+        entries.Add("Catalog.Heartbeat", new(
+            "Check memory maintenance", "Controllare la manutenzione della memoria", "Vérifier la maintenance de la mémoire",
+            "Wartung des Gedächtnisses prüfen", "Comprobar el mantenimiento de la memoria", "Kiểm tra việc bảo trì ghi nhớ"));
+        entries.Add("Catalog.AI", new(
+            "Configure AI and credentials", "Configurare AI e credenziali", "Configurer l’IA et les identifiants",
+            "KI und Zugangsdaten einrichten", "Configurar IA y credenciales", "Cấu hình AI và thông tin xác thực"));
+        entries.Add("Catalog.Theme", new(
+            "Change terminal colors and theme", "Cambiare colori e tema del terminale", "Changer les couleurs et le thème du terminal",
+            "Terminalfarben und Design ändern", "Cambiar los colores y el tema", "Đổi màu và chủ đề terminal"));
+        entries.Add("Catalog.Status", new(
+            "Check application status", "Controllare lo stato dell’app", "Vérifier l’état de l’application",
+            "Anwendungsstatus prüfen", "Comprobar el estado de la aplicación", "Kiểm tra trạng thái ứng dụng"));
+        entries.Add("Catalog.Costs", new(
+            "See how much I spent on AI", "Vedere quanto ho speso per l’AI", "Voir combien j’ai dépensé en IA",
+            "Meine Ausgaben für KI ansehen", "Ver cuánto he gastado en IA", "Xem đã chi bao nhiêu cho AI"));
+        entries.Add("Catalog.Test", new(
+            "Test the AI connection", "Verificare la connessione AI", "Tester la connexion à l’IA",
+            "KI-Verbindung testen", "Probar la conexión de IA", "Kiểm tra kết nối AI"));
+        entries.Add("Catalog.Test.Description", new(
+            "Send a short request to your configured AI provider to check that it responds.",
+            "Invia una breve richiesta al provider AI configurato per verificare che risponda.",
+            "Envoyez une courte requête au fournisseur d’IA configuré pour vérifier qu’il répond.",
+            "Sende eine kurze Anfrage an deinen eingerichteten KI-Anbieter, um zu sehen, ob er antwortet.",
+            "Envía una petición breve al proveedor de IA configurado para comprobar que responde.",
+            "Gửi một yêu cầu ngắn đến nhà cung cấp AI đã cấu hình để kiểm tra xem có phản hồi không."));
+        entries.Add("Catalog.Test.Result", new(
+            "If the connection works, you’ll see the AI’s reply and how long it took.",
+            "Se la connessione funziona, vedrai la risposta dell’AI e il tempo impiegato.",
+            "Si la connexion fonctionne, vous verrez la réponse de l’IA et le temps qu’elle a mis à répondre.",
+            "Wenn die Verbindung klappt, siehst du die KI-Antwort und die Antwortzeit.",
+            "Si la conexión funciona, verás la respuesta de la IA y cuánto tardó en llegar.",
+            "Nếu kết nối thành công, bạn sẽ thấy câu trả lời của AI và thời gian phản hồi."));
+        entries.Add("Catalog.Logs", new(
+            "Prepare diagnostic logs for support", "Preparare i log diagnostici per l’assistenza", "Préparer les journaux pour l’assistance",
+            "Diagnoseprotokolle für den Support vorbereiten", "Preparar registros de diagnóstico para soporte", "Chuẩn bị nhật ký chẩn đoán cho hỗ trợ"));
+        entries.Add("Catalog.Where", new(
+            "Find where HelpMe is installed", "Trovare dove è installato HelpMe", "Trouver où HelpMe est installé",
+            "Installationsort von HelpMe finden", "Buscar dónde está instalado HelpMe", "Tìm vị trí cài đặt HelpMe"));
+        entries.Add("Catalog.Path", new(
+            "Manage the hm command in PATH", "Gestire il comando hm nel PATH", "Gérer la commande hm dans le PATH",
+            "Den Befehl hm im PATH verwalten", "Gestionar el comando hm en PATH", "Quản lý lệnh hm trong PATH"));
+        entries.Add("Catalog.Font", new(
+            "Install the terminal font", "Installare il font del terminale", "Installer la police du terminal",
+            "Terminalschrift installieren", "Instalar la fuente de la terminal", "Cài phông chữ terminal"));
+        entries.Add("Catalog.FontPreview", new(
+            "Preview font installation", "Simulare l’installazione del font", "Simuler l’installation de la police",
+            "Schriftinstallation simulieren", "Simular la instalación de la fuente", "Xem trước việc cài phông chữ"));
+        entries.Add("Catalog.Version", new(
+            "Show the installed version", "Vedere la versione installata", "Afficher la version installée",
+            "Installierte Version anzeigen", "Ver la versión instalada", "Xem phiên bản đã cài"));
+        entries.Add("Catalog.Licenses", new(
+            "Read third-party licenses", "Leggere le licenze di terze parti", "Lire les licences tierces",
+            "Drittlizenzen lesen", "Leer licencias de terceros", "Đọc giấy phép bên thứ ba"));
+        entries.Add("Catalog.Reset", new(
+            "Restart first-time setup", "Rifare la configurazione iniziale", "Relancer la configuration initiale",
+            "Ersteinrichtung neu starten", "Reiniciar la configuración inicial", "Chạy lại thiết lập ban đầu"));
+        entries.Add("Catalog.ResetAll", new(
+            "Delete local database data and restart setup", "Cancellare i dati del database locale e rifare la configurazione", "Effacer les données de la base locale et relancer la configuration",
+            "Lokale Datenbankdaten löschen und Einrichtung neu starten", "Borrar los datos de la base local y reiniciar la configuración", "Xóa dữ liệu trong cơ sở dữ liệu cục bộ và thiết lập lại"));
+        entries.Add("Catalog.Lenna", new(
+            "Display the Lenna image", "Visualizzare l’immagine Lenna", "Afficher l’image Lenna",
+            "Lenna-Bild anzeigen", "Mostrar la imagen Lenna", "Hiển thị hình Lenna"));
+        entries.Add("Catalog.Text", new(
+            "What would you like to do?", "Cosa vorresti fare?", "Que souhaitez-vous faire ?",
+            "Was möchtest du tun?", "¿Qué te gustaría hacer?", "Bạn muốn làm gì?"));
+        entries.Add("Catalog.Source", new(
+            "Source file or directory", "File o cartella di origine", "Fichier ou dossier source",
+            "Quelldatei oder -ordner", "Archivo o carpeta de origen", "Tệp hoặc thư mục nguồn"));
+        entries.Add("Catalog.Target", new(
+            "Destination path", "Percorso di destinazione", "Chemin de destination",
+            "Zielpfad", "Ruta de destino", "Đường dẫn đích"));
+        entries.Add("Catalog.Pattern", new(
+            "File pattern", "Filtro dei file", "Motif de fichier",
+            "Dateimuster", "Patrón de archivo", "Mẫu tên tệp"));
+        entries.Add("Catalog.Prefix", new(
+            "New filename prefix", "Prefisso per i nuovi nomi", "Préfixe des nouveaux noms",
+            "Präfix für neue Dateinamen", "Prefijo para los nombres nuevos", "Tiền tố tên tệp mới"));
+        entries.Add("Catalog.PlanId", new(
+            "Saved plan ID", "ID del piano salvato", "Identifiant du plan enregistré",
+            "ID des gespeicherten Plans", "ID del plan guardado", "ID kế hoạch đã lưu"));
+        entries.Add("Catalog.Memory", new(
+            "Text to remember", "Testo da ricordare", "Texte à mémoriser",
+            "Zu merkender Text", "Texto para recordar", "Nội dung cần ghi nhớ"));
+        entries.Add("Catalog.MemoryId", new(
+            "Memory ID or description", "ID o descrizione del ricordo", "Identifiant ou description du souvenir",
+            "ID oder Beschreibung der Erinnerung", "ID o descripción del recuerdo", "ID hoặc mô tả ghi nhớ"));
+        entries.Add("Oobe.Practice", new(
+            "Try my first command in chat", "Prova il tuo primo comando in chat", "Essayer ma première commande dans le chat",
+            "Meinen ersten Befehl im Chat ausprobieren", "Probar mi primer comando en el chat", "Thử lệnh đầu tiên trong cuộc trò chuyện"));
+        entries.Add("Oobe.PracticeHint", new(
+            "List up to ten entries in this folder. Review the command, then run, copy, or cancel it.", "Guarda fino a dieci elementi di questa cartella. Controlla il comando, poi scegli se eseguirlo, copiarlo o annullare.", "Affichez jusqu’à dix éléments de ce dossier. Vérifiez la commande, puis exécutez-la, copiez-la ou annulez.",
+            "Bis zu zehn Einträge dieses Ordners anzeigen. Prüfe den Befehl, dann ausführen, kopieren oder abbrechen.", "Muestra hasta diez elementos de esta carpeta. Revisa el comando y elige ejecutarlo, copiarlo o cancelar.", "Liệt kê tối đa mười mục trong thư mục này. Kiểm tra lệnh rồi chọn chạy, sao chép hoặc hủy."));
         entries.Add("Logs.Prepared", new(
             English: "Support ZIP created on your desktop: {0} ({1} log files).",
             Italian: "ZIP per l’assistenza creato sul desktop: {0} ({1} file di log).",
@@ -61,6 +223,41 @@ internal static partial class UiTextCatalog
             German: "Leertaste aktiviert oder deaktiviert das Kästchen. Eingabetaste fährt fort.",
             Spanish: "Espacio marca o desmarca la casilla. Intro continúa.",
             Vietnamese: "Phím cách chọn hoặc bỏ chọn. Enter để tiếp tục."));
+        entries.Add("Home.Title", new(
+            English: "Home", Italian: "Home", French: "Accueil",
+            German: "Start", Spanish: "Inicio", Vietnamese: "Trang chủ"));
+        entries.Add("Home.ViewKeys", new(
+            English: "A About · T Theme · F1 Help · / Search",
+            Italian: "A Informazioni · T Tema · F1 Guida · / Cerca",
+            French: "A À propos · T Thème · F1 Aide · / Chercher",
+            German: "A Info · T Design · F1 Hilfe · / Suchen",
+            Spanish: "A Acerca de · T Tema · F1 Ayuda · / Buscar",
+            Vietnamese: "A Giới thiệu · T Giao diện · F1 Trợ giúp · / Tìm"));
+        entries.Add("Home.CompactViewKeys", new(
+            "A About · T Theme · F1 · /", "A Info · T Tema · F1 · /",
+            "A Info · T Thème · F1 · /", "A Info · T Design · F1 · /",
+            "A Info · T Tema · F1 · /", "A Giới thiệu · T Giao diện · F1 · /"));
+        entries.Add("Home.ShortcutHelp", new(
+            "On Home, press {0}.", "In Home, premi {0}.", "Dans l’accueil, appuyez sur {0}.",
+            "Drücken Sie auf der Startseite {0}.", "En Inicio, pulsa {0}.", "Ở Trang chủ, nhấn {0}."));
+        entries.Add("Home.ExitHint", new(
+            English: "Return to your shell prompt.",
+            Italian: "Torna al prompt della shell.",
+            French: "Revenez à l’invite de votre terminal.",
+            German: "Kehre zur Eingabeaufforderung zurück.",
+            Spanish: "Vuelve al prompt de tu terminal.",
+            Vietnamese: "Quay lại dấu nhắc shell."));
+        entries.Add("Home.NavigationKeys", new(
+            English: "↑/↓ Move · Enter Open · 1–8 Open · Esc Exit",
+            Italian: "↑/↓ Scegli · Invio Apri · 1–8 Apri · Esc Esci",
+            French: "↑/↓ Choisir · Entrée Ouvrir · 1–8 Ouvrir · Échap Quitter",
+            German: "↑/↓ Wählen · Enter Öffnen · 1–8 Öffnen · Esc Beenden",
+            Spanish: "↑/↓ Elegir · Intro Abrir · 1–8 Abrir · Esc Salir",
+            Vietnamese: "↑/↓ Chọn · Enter Mở · 1–8 Mở · Esc Thoát"));
+        entries.Add("Home.CompactKeys", new(
+            "↑/↓ · Enter/1–8 · Esc", "↑/↓ · Invio/1–8 · Esc",
+            "↑/↓ · Entrée/1–8 · Échap", "↑/↓ · Enter/1–8 · Esc",
+            "↑/↓ · Intro/1–8 · Esc", "↑/↓ · Enter/1–8 · Esc"));
         entries.Add("Home.Question", new(
             English: "What would you like to do?",
             Italian: "Cosa vuoi fare?",
@@ -76,33 +273,33 @@ internal static partial class UiTextCatalog
             Spanish: "Si te gusta HelpMe, dale una estrella en GitHub.",
             Vietnamese: "Nếu bạn thích HelpMe, hãy tặng dự án một ngôi sao trên GitHub."));
         entries.Add("Home.Hint", new(
-            English: "Press a number. No Enter needed. Esc or 0 exits.",
-            Italian: "Premi un numero, senza Invio. Esc oppure 0 per uscire.",
-            French: "Appuyez sur un chiffre, sans Entrée. Échap ou 0 pour quitter.",
-            German: "Drücke eine Zahl, ohne Eingabetaste. Esc oder 0 beendet das Menü.",
-            Spanish: "Pulsa un número, sin Intro. Esc o 0 para salir.",
-            Vietnamese: "Nhấn một số, không cần Enter. Esc hoặc 0 để thoát."));
+            English: "↑/↓ choose · Enter opens · 1–8 shortcuts · 0/Esc exits",
+            Italian: "↑/↓ scegli · Invio apre · 1–8 scorciatoie · 0/Esc esce",
+            French: "↑/↓ choisir · Entrée ouvrir · 1–8 raccourcis · 0/Échap quitter",
+            German: "↑/↓ auswählen · Eingabe öffnen · 1–8 Direktwahl · 0/Esc beenden",
+            Spanish: "↑/↓ elegir · Intro abrir · 1–8 accesos directos · 0/Esc salir",
+            Vietnamese: "↑/↓ chọn · Enter mở · 1–8 phím tắt · 0/Esc thoát"));
         entries.Add("Home.Chat", new(
-            English: "Talk about a command",
-            Italian: "Chattare riguardo a un comando",
-            French: "Parler d’une commande",
-            German: "Über einen Befehl sprechen",
-            Spanish: "Hablar sobre un comando",
-            Vietnamese: "Trao đổi về một lệnh"));
+            English: "Start a chat",
+            Italian: "Apri la chat",
+            French: "Ouvrir le chat",
+            German: "Chat öffnen",
+            Spanish: "Abrir el chat",
+            Vietnamese: "Mở trò chuyện"));
         entries.Add("Home.ChatHint", new(
-            English: "Ask a question or work through a task together.",
-            Italian: "Fai una domanda o affrontiamo insieme un’attività.",
-            French: "Posez une question ou avançons ensemble sur une tâche.",
-            German: "Stelle eine Frage oder löse eine Aufgabe gemeinsam.",
-            Spanish: "Haz una pregunta o resolvamos una tarea juntos.",
-            Vietnamese: "Đặt câu hỏi hoặc cùng xử lý một tác vụ."));
+            English: "Describe your goal. Try a command and continue from its output.",
+            Italian: "Descrivi il tuo obiettivo. Prova un comando e prosegui dal risultato.",
+            French: "Décrivez votre objectif. Essayez une commande et poursuivez à partir du résultat.",
+            German: "Beschreibe dein Ziel. Probiere einen Befehl aus und arbeite mit der Ausgabe weiter.",
+            Spanish: "Describe tu objetivo. Prueba un comando y continúa a partir del resultado.",
+            Vietnamese: "Mô tả mục tiêu, thử một lệnh rồi tiếp tục từ kết quả."));
         entries.Add("Home.Script", new(
             English: "Write a script",
-            Italian: "Scrivere uno script",
+            Italian: "Scrivi uno script",
             French: "Écrire un script",
-            German: "Ein Skript schreiben",
+            German: "Skript schreiben",
             Spanish: "Escribir un script",
-            Vietnamese: "Viết một script"));
+            Vietnamese: "Viết tập lệnh"));
         entries.Add("Home.ScriptHint", new(
             English: "Describe what you want to automate.",
             Italian: "Descrivi cosa vuoi automatizzare.",
@@ -111,12 +308,12 @@ internal static partial class UiTextCatalog
             Spanish: "Describe qué quieres automatizar.",
             Vietnamese: "Mô tả điều bạn muốn tự động hóa."));
         entries.Add("Home.Diagnose", new(
-            English: "Understand an error",
-            Italian: "Capire e risolvere un errore",
-            French: "Comprendre une erreur",
-            German: "Einen Fehler verstehen",
-            Spanish: "Entender y resolver un error",
-            Vietnamese: "Hiểu và xử lý lỗi"));
+            English: "Diagnose an error",
+            Italian: "Analizza un errore",
+            French: "Analyser une erreur",
+            German: "Fehler analysieren",
+            Spanish: "Analizar un error",
+            Vietnamese: "Phân tích lỗi"));
         entries.Add("Home.DiagnoseHint", new(
             English: "Paste the error and get help finding the cause.",
             Italian: "Incolla l’errore e troviamo la causa.",
@@ -125,12 +322,12 @@ internal static partial class UiTextCatalog
             Spanish: "Pega el error y busquemos la causa.",
             Vietnamese: "Dán thông báo lỗi để tìm nguyên nhân."));
         entries.Add("Home.Memories", new(
-            English: "View your memories",
-            Italian: "Guardare le memorie",
-            French: "Consulter les mémoires",
+            English: "Browse saved memories",
+            Italian: "Consulta le memorie",
+            French: "Consulter les souvenirs",
             German: "Erinnerungen ansehen",
-            Spanish: "Ver las memorias",
-            Vietnamese: "Xem bộ nhớ"));
+            Spanish: "Consultar los recuerdos",
+            Vietnamese: "Xem ghi nhớ đã lưu"));
         entries.Add("Home.MemoriesHint", new(
             English: "Review and manage what HelpMe remembers.",
             Italian: "Rivedi e gestisci cosa ricorda HelpMe.",
@@ -139,12 +336,12 @@ internal static partial class UiTextCatalog
             Spanish: "Revisa y gestiona lo que recuerda HelpMe.",
             Vietnamese: "Xem lại và quản lý điều HelpMe ghi nhớ."));
         entries.Add("Home.Skills", new(
-            English: "Work with skills",
-            Italian: "Lavorare sulle skills",
-            French: "Gérer les skills",
+            English: "Manage skills",
+            Italian: "Gestisci le skill",
+            French: "Gérer les compétences",
             German: "Skills verwalten",
-            Spanish: "Trabajar con skills",
-            Vietnamese: "Làm việc với skills"));
+            Spanish: "Gestionar las skills",
+            Vietnamese: "Quản lý kỹ năng"));
         entries.Add("Home.SkillsHint", new(
             English: "Discover and enable instructions for specific tasks.",
             Italian: "Scopri e abilita istruzioni per attività specifiche.",
@@ -153,12 +350,12 @@ internal static partial class UiTextCatalog
             Spanish: "Descubre y activa instrucciones para tareas concretas.",
             Vietnamese: "Khám phá và bật hướng dẫn cho tác vụ cụ thể."));
         entries.Add("Home.Settings", new(
-            English: "Change preferences",
-            Italian: "Cambiare le preferenze",
-            French: "Modifier les préférences",
-            German: "Einstellungen ändern",
-            Spanish: "Cambiar preferencias",
-            Vietnamese: "Đổi tùy chọn"));
+            English: "Open settings",
+            Italian: "Apri le impostazioni",
+            French: "Ouvrir les réglages",
+            German: "Einstellungen öffnen",
+            Spanish: "Abrir los ajustes",
+            Vietnamese: "Mở cài đặt"));
         entries.Add("Home.SettingsHint", new(
             English: "Language, appearance, AI and privacy choices.",
             Italian: "Lingua, aspetto, AI e scelte sulla privacy.",
@@ -167,12 +364,12 @@ internal static partial class UiTextCatalog
             Spanish: "Idioma, aspecto, IA y privacidad.",
             Vietnamese: "Ngôn ngữ, giao diện, AI và quyền riêng tư."));
         entries.Add("Home.Help", new(
-            English: "Get help",
-            Italian: "Consultare la guida",
-            French: "Consulter l’aide",
-            German: "Hilfe öffnen",
-            Spanish: "Consultar la ayuda",
-            Vietnamese: "Xem trợ giúp"));
+            English: "Open the guide",
+            Italian: "Apri la guida",
+            French: "Ouvrir le guide",
+            German: "Anleitung öffnen",
+            Spanish: "Abrir la guía",
+            Vietnamese: "Mở hướng dẫn"));
         entries.Add("Home.HelpHint", new(
             English: "Find commands and practical examples.",
             Italian: "Trova comandi ed esempi pratici.",

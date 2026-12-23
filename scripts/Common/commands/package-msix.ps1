@@ -20,9 +20,9 @@
 .SYNOPSIS
   Package a prepared Windows publish folder as an MSIX with a Start-menu launcher and hm execution alias.
 .DESCRIPTION
-  Requires a self-contained, non-single-file publish folder with exported notices,
-  and Windows SDK packaging tools. Signed Debug packages also require an existing
-  trusted code-signing certificate in CurrentUser\My. Creates a new directory below
+  Requires a framework-dependent, non-single-file publish folder with exported notices,
+  and Windows SDK packaging tools. Signed packages require the configured official
+  Certum code-signing certificate in CurrentUser\My. Creates a new directory below
   artifacts; never installs the package, changes certificate trust or PATH, or launches it.
 #>
 [CmdletBinding()]
@@ -31,7 +31,7 @@ param(
     [string]$OutputDirectory,
     [ValidatePattern('^[A-Fa-f0-9]{40}$')][string]$CertificateThumbprint,
     [ValidateSet('x64', 'arm64')][string]$Architecture = 'x64',
-    [ValidateSet('Debug', 'Store')][string]$Channel = 'Debug',
+    [ValidateSet('Debug', 'Store', 'Private')][string]$Channel = 'Debug',
     [ValidatePattern('^\d+\.\d+\.\d+\.\d+$')][string]$Version,
     [switch]$Unsigned,
     [string]$SdkBinDirectory,
@@ -44,11 +44,22 @@ $ErrorActionPreference = 'Stop'
 $bundledSkillFiles = @(Get-BundledSkillFiles)
 if (-not $IsWindows) { throw 'MSIX packaging and certificate-store signing require Windows.' }
 if ($Channel -eq 'Store' -and $env:GITHUB_ACTIONS -ne 'true') { throw 'Store MSIX packages are built only in GitHub Actions.' }
+if ($Channel -eq 'Debug' -and $Unsigned) { throw 'Local Debug MSIX packages require the official Certum signing certificate.' }
+if ($Channel -eq 'Private' -and $Unsigned) { throw 'Private MSIX packages require the official signing certificate.' }
 if ($Unsigned -and -not [string]::IsNullOrWhiteSpace($CertificateThumbprint)) {
     throw 'Unsigned packaging cannot use CertificateThumbprint.'
 }
-if (-not $Unsigned -and [string]::IsNullOrWhiteSpace($CertificateThumbprint)) {
-    throw 'Signed MSIX packaging requires CertificateThumbprint.'
+if (-not $Unsigned) {
+    $officialThumbprint = [Environment]::GetEnvironmentVariable('VIBEWARE_RELEASE_CERTIFICATE_THUMBPRINT', 'Process')
+    if ($officialThumbprint -notmatch '^[A-Fa-f0-9]{40}$') {
+        throw 'Set VIBEWARE_RELEASE_CERTIFICATE_THUMBPRINT to the official Certum certificate thumbprint.'
+    }
+    if ([string]::IsNullOrWhiteSpace($CertificateThumbprint)) {
+        $CertificateThumbprint = $officialThumbprint
+    }
+    if ($CertificateThumbprint -ine $officialThumbprint) {
+        throw 'Signed MSIX packaging requires the configured official Certum certificate.'
+    }
 }
 if ($Unsigned -and $null -ne $TimestampServer) {
     throw 'Unsigned packaging cannot use TimestampServer.'
@@ -58,9 +69,13 @@ if ($Unsigned -and $null -ne $TimestampServer) {
 $repositoryRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..'))
 $artifactsRoot = [IO.Path]::GetFullPath((Join-Path $repositoryRoot 'artifacts'))
 $publishRoot = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($PublishDirectory, $repositoryRoot))
-$packageName = 'UmbertoGiacobbiDotBiz.HelpMe'
-$packagePublisher = 'CN=82BCDD1C-1D59-48A0-9BDF-6352BE319510'
-$packagePublisherDisplayName = 'UmbertoGiacobbiDotBiz'
+$packageName = if ($Channel -eq 'Private') { 'VibeWare.HelpMe' } else { 'UmbertoGiacobbiDotBiz.HelpMe' }
+$packagePublisher = if ($Channel -in @('Debug', 'Private')) {
+    (Get-Item -LiteralPath "Cert:\CurrentUser\My\$CertificateThumbprint" -ErrorAction Stop).Subject
+} else {
+    'CN=82BCDD1C-1D59-48A0-9BDF-6352BE319510'
+}
+$packagePublisherDisplayName = if ($Channel -eq 'Private') { 'Umberto Giacobbi' } else { 'UmbertoGiacobbiDotBiz' }
 
 function Assert-NoReparseAncestor {
     param([Parameter(Mandatory)][string]$Path)
@@ -186,18 +201,23 @@ function New-PackageLogos {
 if (-not (Test-Path -LiteralPath $publishRoot -PathType Container)) { throw 'PublishDirectory must be an existing prepared publish folder.' }
 Assert-NoReparseAncestor $publishRoot
 $files = @(Get-PayloadFiles $publishRoot)
-foreach ($name in @('hm.exe', 'hm.dll', 'hm.deps.json', 'hm.runtimeconfig.json', 'coreclr.dll', 'hostfxr.dll', 'hostpolicy.dll',
+foreach ($name in @('hm.exe', 'hm.dll', 'hm.deps.json', 'hm.runtimeconfig.json',
         'LICENSE', 'THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_INVENTORY.json', 'prompt/chat-system.yaml', 'themes/cyan.json', 'LICENSES/README.md',
         'docs/helpme-quick-reference.pdf') + $bundledSkillFiles) {
     if (-not (Test-Path -LiteralPath (Join-Path $publishRoot $name) -PathType Leaf)) { throw "Prepared publish folder is missing '$name'." }
 }
 Assert-PeArchitecture (Join-Path $publishRoot 'hm.exe')
-Assert-PeArchitecture (Join-Path $publishRoot 'coreclr.dll')
+if ($files | Where-Object { $_.Name -in @('coreclr.dll', 'clrjit.dll', 'hostfxr.dll', 'hostpolicy.dll', 'System.Private.CoreLib.dll') }) {
+    throw 'Publish HelpMe for the separately installed Microsoft .NET 10 runtime.'
+}
 $inventory = Get-Content -LiteralPath (Join-Path $publishRoot 'THIRD_PARTY_INVENTORY.json') -Raw | ConvertFrom-Json
 if ($inventory.runtime -ne "win-$Architecture") { throw 'The exported license inventory does not match the requested runtime.' }
 $runtimeConfig = Get-Content -LiteralPath (Join-Path $publishRoot 'hm.runtimeconfig.json') -Raw | ConvertFrom-Json -AsHashtable
-if (@($runtimeConfig.runtimeOptions.includedFrameworks | Where-Object { $_.name -eq 'Microsoft.NETCore.App' }).Count -ne 1) {
-    throw 'Use a self-contained publish folder with Microsoft.NETCore.App included.'
+$runtimeOptions = $runtimeConfig['runtimeOptions']
+$framework = if ($runtimeOptions) { $runtimeOptions['framework'] }
+if ($null -eq $framework -or $framework['name'] -ne 'Microsoft.NETCore.App' -or
+    $framework['version'] -notmatch '^10\.\d+\.\d+$' -or $runtimeOptions.ContainsKey('includedFrameworks')) {
+    throw 'Publish HelpMe for the separately installed Microsoft .NET 10 runtime.'
 }
 
 if ([string]::IsNullOrWhiteSpace($Version)) {
@@ -210,7 +230,7 @@ if ($Channel -eq 'Store' -and $Version -notmatch '^[1-9]\d*\.\d+\.\d+\.0$') {
 }
 $minimumWindowsVersion = if ($Channel -eq 'Store') { '10.0.22000.0' } else { '10.0.19041.0' }
 if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
-    $artifactChannel = if ($Channel -eq 'Store') { 'store' } else { 'debug' }
+    $artifactChannel = $Channel.ToLowerInvariant()
     $OutputDirectory = Join-Path $artifactsRoot "$artifactChannel\$Version\$Architecture"
 }
 $outputRoot = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($OutputDirectory, $repositoryRoot))
@@ -228,6 +248,9 @@ if (-not $Unsigned) {
     $certificatePath = "Cert:\CurrentUser\My\$CertificateThumbprint"
     if (-not (Test-Path -LiteralPath $certificatePath)) { throw 'The requested certificate is not in CurrentUser\My.' }
     $certificate = Get-Item -LiteralPath $certificatePath
+    if ($certificate.Issuer -notmatch 'Certum') {
+        throw 'The configured official code-signing certificate must be issued by Certum.'
+    }
     if (-not $certificate.HasPrivateKey -or [DateTime]::Now -lt $certificate.NotBefore -or [DateTime]::Now -gt $certificate.NotAfter) {
         throw 'The signing certificate must have an accessible private key and be within its validity period.'
     }
@@ -235,7 +258,7 @@ if (-not $Unsigned) {
         ForEach-Object { $_.EnhancedKeyUsages } | Where-Object { $_.Value -eq '1.3.6.1.5.5.7.3.3' })
     if ($codeSigning.Count -eq 0) { throw 'The selected certificate must include the Code Signing enhanced key usage.' }
     if (-not [string]::Equals($certificate.Subject, $packagePublisher, [StringComparison]::Ordinal)) {
-        throw "The signing certificate subject must match the Store package publisher '$packagePublisher'."
+        throw "The signing certificate subject must match the package publisher '$packagePublisher'."
     }
     if ($null -ne $TimestampServer -and (-not $TimestampServer.IsAbsoluteUri -or $TimestampServer.Scheme -ne 'https' `
             -or $TimestampServer.UserInfo -or $TimestampServer.Query -or $TimestampServer.Fragment)) {
@@ -248,7 +271,7 @@ if ([string]::IsNullOrWhiteSpace($SdkBinDirectory)) {
     $sdkRoot = Join-Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFilesX86)) 'Windows Kits/10/bin'
     $sdkHost = if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq [Runtime.InteropServices.Architecture]::Arm64) { 'arm64' } else { 'x64' }
     $sdk = Get-ChildItem -LiteralPath $sdkRoot -Directory |
-        Where-Object { $_.Name -match '^10\.0\.\d+\.0$' -and [version]$_.Name -ge [version]'10.0.19041.0' } |
+        Where-Object { $_.Name -match '^10\.\d+\.\d+\.0$' -and [version]$_.Name -ge [version]'10.0.19041.0' } |
         Sort-Object { [version]$_.Name } -Descending |
         Where-Object { (Test-Path -LiteralPath (Join-Path $_.FullName "$sdkHost/MakeAppx.exe")) -and
             (Test-Path -LiteralPath (Join-Path $_.FullName "$sdkHost/SignTool.exe")) } | Select-Object -First 1
@@ -263,13 +286,38 @@ foreach ($tool in @($makeAppx) + @($signTool | Where-Object { $null -ne $_ })) {
 }
 
 $stage = Join-Path $outputRoot 'payload'
+$launcherBuild = Join-Path $outputRoot '.launcher-build'
+$launcherProject = Join-Path $repositoryRoot 'scripts/WindowsLauncher/HelpMe.Launcher.csproj'
+$launcherConfiguration = if ($Channel -eq 'Store') { 'Release' } else { 'Debug' }
+$launcherRuntime = "win-$Architecture"
+$launcherStarted = $false
+$outputCreated = $false
+$ready = $false
+$savedManifestPath = Join-Path $outputRoot 'AppxManifest.xml'
+$packageFileName = if ($Unsigned) { "HelpMe-$Version-win-$Architecture.unsigned.msix" } else { "HelpMe-$Version-win-$Architecture.msix" }
+$packagePath = Join-Path $outputRoot $packageFileName
+try {
 New-Item -ItemType Directory -Path $stage | Out-Null
+$outputCreated = $true
 foreach ($file in $files) {
     $target = Join-Path $stage ([IO.Path]::GetRelativePath($publishRoot, $file.FullName))
     New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force | Out-Null
     Copy-Item -LiteralPath $file.FullName -Destination $target
 }
+$launcherStarted = $true
+& dotnet publish $launcherProject --configuration $launcherConfiguration --runtime $launcherRuntime --self-contained false `
+    --artifacts-path $launcherBuild --output $stage -p:DebugType=None -p:DebugSymbols=false -p:RollForward=LatestMinor
+if ($LASTEXITCODE -ne 0) { throw 'HelpMe Start launcher publish failed.' }
+$launcherExecutable = Join-Path $stage 'HelpMe.Launcher.exe'
+Assert-PeArchitecture $launcherExecutable
 New-PackageLogos (Join-Path $stage 'Assets')
+if ($Channel -in @('Debug', 'Private') -and -not $Unsigned) {
+    $appSignArguments = @('sign', '/fd', 'SHA256', '/s', 'My', '/sha1', $CertificateThumbprint)
+    if ($null -ne $TimestampServer) { $appSignArguments += @('/tr', $TimestampServer.AbsoluteUri, '/td', 'SHA256') }
+    foreach ($executable in @((Join-Path $stage 'hm.exe'), $launcherExecutable)) {
+        Invoke-SdkCommand $signTool ($appSignArguments + @($executable))
+    }
+}
 $manifest = @"
 <?xml version="1.0" encoding="utf-8"?>
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
@@ -293,14 +341,15 @@ $manifest = @"
     <Resource Language="de-DE" /><Resource Language="es-ES" /><Resource Language="vi-VN" />
   </Resources>
   <Applications>
-    <Application Id="HelpMe" Executable="hm.exe"
-      uap10:RuntimeBehavior="win32App" uap10:TrustLevel="mediumIL" uap10:Subsystem="console"
+    <Application Id="HelpMe" Executable="HelpMe.Launcher.exe"
+      uap10:RuntimeBehavior="win32App" uap10:TrustLevel="mediumIL" uap10:Subsystem="windows"
       uap10:SupportsMultipleInstances="true">
       <uap:VisualElements DisplayName="HelpMe" Description="Help with your next terminal command."
         BackgroundColor="transparent" Square44x44Logo="Assets\Logo44.png"
         Square150x150Logo="Assets\Logo150.png" AppListEntry="default" />
       <Extensions>
-        <uap5:Extension Category="windows.appExecutionAlias">
+        <uap5:Extension Category="windows.appExecutionAlias" Executable="hm.exe"
+          uap10:RuntimeBehavior="win32App" uap10:TrustLevel="mediumIL">
           <uap5:AppExecutionAlias uap10:Subsystem="console">
             <uap5:ExecutionAlias Alias="hm.exe" />
           </uap5:AppExecutionAlias>
@@ -313,8 +362,7 @@ $manifest = @"
 "@
 $manifestPath = Join-Path $stage 'AppxManifest.xml'
 [IO.File]::WriteAllText($manifestPath, $manifest, [Text.UTF8Encoding]::new($false))
-$packageFileName = if ($Unsigned) { "HelpMe-$Version-win-$Architecture.unsigned.msix" } else { "HelpMe-$Version-win-$Architecture.msix" }
-$packagePath = Join-Path $outputRoot $packageFileName
+Copy-Item -LiteralPath $manifestPath -Destination $savedManifestPath
 Write-Host 'Validating and packing the prepared application.' -ForegroundColor Cyan
 Invoke-SdkCommand $makeAppx @('pack', '/d', $stage, '/p', $packagePath)
 if (-not $Unsigned) {
@@ -340,5 +388,43 @@ $hash = (Get-FileHash -LiteralPath $packagePath -Algorithm SHA256).Hash
     file = [IO.Path]::GetFileName($packagePath)
     sha256 = $hash
 } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $outputRoot 'package.json') -Encoding utf8NoBOM
+$ready = $true
 Write-Host "MSIX ready: $packagePath" -ForegroundColor Cyan
-[pscustomobject]@{ PackagePath = $packagePath; ManifestPath = $manifestPath; PackageName = $packageName; Version = $Version; Sha256 = $hash }
+[pscustomobject]@{ PackagePath = $packagePath; ManifestPath = $savedManifestPath; PackageName = $packageName; Version = $Version; Sha256 = $hash }
+}
+finally {
+    if ($launcherStarted -and (Test-Path -LiteralPath $launcherBuild)) {
+        try {
+            & dotnet clean $launcherProject --configuration $launcherConfiguration --runtime $launcherRuntime `
+                --artifacts-path $launcherBuild "-p:PublishDir=$stage" --verbosity quiet
+            if ($LASTEXITCODE -ne 0) { Write-Warning 'HelpMe launcher build cleanup failed.' }
+        }
+        catch { Write-Warning "HelpMe launcher build cleanup failed: $($_.Exception.Message)" }
+    }
+    if (Test-Path -LiteralPath $launcherBuild) {
+        Assert-NoReparseAncestor $launcherBuild
+        if (@(Get-ChildItem -LiteralPath $launcherBuild -Force -Recurse | Where-Object { ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 }).Count) {
+            throw "Refusing to clean a launcher build directory containing links: $launcherBuild"
+        }
+        Remove-Item -LiteralPath $launcherBuild -Recurse -Force
+    }
+    if (Test-Path -LiteralPath $stage) {
+        Assert-NoReparseAncestor $stage
+        if (@(Get-ChildItem -LiteralPath $stage -Force -Recurse | Where-Object { ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 }).Count) {
+            throw "Refusing to clean a package staging directory containing links: $stage"
+        }
+        Remove-Item -LiteralPath $stage -Recurse -Force
+    }
+    if ($outputCreated -and -not $ready -and (Test-Path -LiteralPath $outputRoot)) {
+        foreach ($file in @($packagePath, $savedManifestPath, (Join-Path $outputRoot 'SHA256SUMS.txt'), (Join-Path $outputRoot 'package.json'))) {
+            if (Test-Path -LiteralPath $file -PathType Leaf) {
+                Assert-NoReparseAncestor $file
+                Remove-Item -LiteralPath $file -Force
+            }
+        }
+        if (@(Get-ChildItem -LiteralPath $outputRoot -Force).Count -eq 0) {
+            Assert-NoReparseAncestor $outputRoot
+            Remove-Item -LiteralPath $outputRoot -Force
+        }
+    }
+}

@@ -40,14 +40,15 @@ internal sealed class TerminalTranscript
     internal IReadOnlyList<TerminalTurn> Turns => _turns;
     internal int? SelectedIndex { get; private set; }
 
-    internal bool HasDetails => _turns.Any(turn => turn.HasDetails);
+    internal TerminalTurn? LatestDetails => _turns.FindLast(turn => turn.HasDetails);
 
     #endregion
 
     #region Methods
 
     /// <summary>Retains one rendered entry, evicting oldest entries before either local retention limit is exceeded.</summary>
-    internal bool Add(TerminalTurnKind kind, string title, IRenderable content, int characters, bool hasDetails = false)
+    internal bool Add(TerminalTurnKind kind, string title, IRenderable content, int characters, bool hasDetails = false,
+        string? speaker = null, int? detailLines = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(characters);
 
@@ -59,7 +60,11 @@ internal sealed class TerminalTranscript
             _turns.RemoveAt(0);
         }
 
-        _turns.Add(new TerminalTurn(++_sequence, kind, TerminalText.Safe(title), content, characters, hasDetails));
+        _turns.Add(new TerminalTurn(++_sequence, kind, TerminalText.Safe(title), content, characters, hasDetails)
+        {
+            Speaker = speaker is null ? null : TerminalText.Safe(speaker),
+            DetailLines = detailLines
+        });
         _characters += characters;
         SelectedIndex = null;
 
@@ -101,4 +106,8 @@ internal sealed class TerminalTranscript
 
 /// <summary>Stores an immutable presentation snapshot and its retention weight without filesystem persistence.</summary>
 internal sealed record TerminalTurn(int Number, TerminalTurnKind Kind, string Title,
-    IRenderable Content, int Characters, bool HasDetails);
+    IRenderable Content, int Characters, bool HasDetails)
+{
+    public string? Speaker { get; init; }
+    public int? DetailLines { get; init; }
+}

@@ -201,7 +201,7 @@ public sealed class AppGuideWorkflowTests
         Assert.Equal(0, snapshots[2].GuideTokens);
         Assert.Equal(0, snapshots[3].GuideTokens);
         Assert.Equal(0.000230m, snapshots[^1].RunningCostUsd);
-        Assert.All(snapshots, snapshot =>
+        Assert.All(snapshots.Where(snapshot => snapshot.FinalCommands is null), snapshot =>
         {
             Assert.True(snapshot.HasContextBreakdown);
             Assert.Equal(snapshot.ActiveContextTokens,
@@ -275,9 +275,14 @@ public sealed class AppGuideWorkflowTests
         var catalog = new YamlPromptCatalogService(fixture.Paths, NullLogger<YamlPromptCatalogService>.Instance);
         var provider = new OpenAiService(http, fixture.Secrets, catalog,
             TestProxy.Create<IRuntimeContextService>((_, _) => new RuntimeContext("test", "PowerShell 7 (pwsh)", "PowerShell 7", true, "~")),
-            fixture.Database, new AiCostCalculator(), fixture.Audit, new SensitiveDataRedactor(),
+            fixture.Database, fixture.Database, new AiCostCalculator(), fixture.Audit, new SensitiveDataRedactor(),
             new PromptInjectionProtectionService(), NullLogger<OpenAiService>.Instance);
-        return new AiConversationWorkflow(new ConversationMemoryService(), provider, catalog,
+        var memory = new PersistentMemoryService(fixture.Paths, new SensitiveDataRedactor(), text,
+            NullLogger<PersistentMemoryService>.Instance);
+        var turns = new ConversationTurnService(provider, catalog, fixture.Audit, text, memory, fixture.Database,
+            new AppGuideService(catalog, NullLogger<AppGuideService>.Instance), skills);
+        var sessions = new ConversationSessionService(new ConversationMemoryService(), fixture.Audit, fixture.Database);
+        return new AiConversationWorkflow(sessions, provider, catalog,
             TestProxy.Create<IPricingService>((method, _) => throw new NotSupportedException(method.Name)), fixture.Audit,
             TestProxy.Create<IAuthorizedCommandWorkflow>((method, _) => throw new NotSupportedException(method.Name)),
             TestProxy.Create<IChatView>((method, args) =>
@@ -286,7 +291,8 @@ public sealed class AppGuideWorkflowTests
                 if (method.Name == "RenderAssistant") { answers.Add((string)args[0]!); }
                 return null;
             }),
-            TestProxy.Create<ICommandSuggestionView>((_, _) => new CommandSuggestionDecision(CommandSuggestionAction.DoNotExecute, null)),
+            TestProxy.Create<ICommandSuggestionView>((method, _) => method.Name == "get_IsInteractive"
+                ? false : new CommandSuggestionDecision(CommandSuggestionAction.DoNotExecute, null)),
             TestProxy.Create<ICostsView>((method, _) => throw new NotSupportedException(method.Name)),
             TestProxy.Create<IConsoleShellView>((method, args) =>
             {
@@ -295,9 +301,9 @@ public sealed class AppGuideWorkflowTests
                 if (method.Name == "RenderWarning") { warnings?.Add((string)args[0]!); }
                 return null;
             }), text,
-            new PersistentMemoryService(fixture.Paths, new SensitiveDataRedactor(), text, NullLogger<PersistentMemoryService>.Instance),
+            memory,
             TestProxy.Create<IMemoryView>((method, _) => throw new NotSupportedException(method.Name)), fixture.Database,
-            new AppGuideService(catalog, NullLogger<AppGuideService>.Instance), NullLogger<AiConversationWorkflow>.Instance, skills);
+            turns, NullLogger<AiConversationWorkflow>.Instance);
     }
 
     /// <summary>Creates a v2 provider reply with separate guide routing and final-answer forms plus observable accounting.</summary>

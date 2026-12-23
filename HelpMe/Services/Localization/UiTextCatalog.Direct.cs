@@ -41,12 +41,12 @@ internal static partial class UiTextCatalog
             Spanish: "Activa por defecto para preguntas y chat. Requiere controles locales y de IA. Desactívala para confirmar cada comando; --direct la activa para una sesión.",
             Vietnamese: "Mặc định bật cho câu hỏi và trò chuyện. Cần kiểm tra rủi ro cục bộ và AI. Tắt để xác nhận từng lệnh; --direct bật lại cho một phiên."));
         entries.Add("Direct.RequireConfirmation", new(
-            English: "Require confirmation before executing commands",
-            Italian: "Richiedi conferma prima di eseguire i comandi",
-            French: "Demander confirmation avant d'exécuter les commandes",
-            German: "Bestätigung vor dem Ausführen von Befehlen verlangen",
-            Spanish: "Solicitar confirmación antes de ejecutar comandos",
-            Vietnamese: "Yêu cầu xác nhận trước khi chạy lệnh"));
+            English: "Confirm each command",
+            Italian: "Conferma ogni comando",
+            French: "Confirmer chaque commande",
+            German: "Jeden Befehl bestätigen",
+            Spanish: "Confirmar cada comando",
+            Vietnamese: "Xác nhận từng lệnh"));
         entries.Add("Direct.RequireConfirmationHelp", new(
             English: "When on, each eligible command asks for manual confirmation. Turn it off to use the five-second direct countdown; --direct overrides this setting for one session.",
             Italian: "Se attivo, ogni comando idoneo richiede una conferma manuale. Disattivalo per usare il countdown direct di cinque secondi; --direct lo sovrascrive per una sessione.",
@@ -76,19 +76,21 @@ internal static partial class UiTextCatalog
             Spanish: "Modo directo activo en esta conversación. Cada comando permitido se ejecuta tras 5 segundos. Intro ejecuta ahora; Esc o Ctrl+C cancela.",
             Vietnamese: "Chế độ direct đang bật cho cuộc trò chuyện này. Mỗi lệnh được phép chạy sau 5 giây. Enter chạy ngay; Esc hoặc Ctrl+C hủy."));
         entries.Add("Direct.Countdown", new(
-            English: "Execution in {0} seconds",
-            Italian: "Esecuzione tra {0} secondi",
-            French: "Exécution dans {0} secondes",
-            German: "Ausführung in {0} Sekunden",
-            Spanish: "Ejecución en {0} segundos",
-            Vietnamese: "Thực thi sau {0} giây"));
-        entries.Add("Direct.Keys", new(
-            English: "Enter runs now · Esc cancels · Ctrl+C cancels",
-            Italian: "Invio esegue subito · Esc annulla · Ctrl+C annulla",
-            French: "Entrée lance maintenant · Échap annule · Ctrl+C annule",
-            German: "Eingabe startet sofort · Esc bricht ab · Strg+C bricht ab",
-            Spanish: "Intro ejecuta ahora · Esc cancela · Ctrl+C cancela",
-            Vietnamese: "Enter chạy ngay · Esc hủy · Ctrl+C hủy"));
+            English: "Execution in {0} s",
+            Italian: "Esecuzione tra {0} s",
+            French: "Exécution dans {0} s",
+            German: "Ausführung in {0} s",
+            Spanish: "Ejecución en {0} s",
+            Vietnamese: "Thực thi sau {0} s"));
+        entries.Add("Direct.RunNow", new(
+            "Enter runs now", "Invio esegue subito", "Entrée lance maintenant",
+            "Eingabe startet sofort", "Intro ejecuta ahora", "Enter chạy ngay"));
+        entries.Add("Direct.CancelKeys", new(
+            "Esc cancels · Ctrl+C cancels", "Esc annulla · Ctrl+C annulla", "Échap annule · Ctrl+C annule",
+            "Esc bricht ab · Strg+C bricht ab", "Esc cancela · Ctrl+C cancela", "Esc hủy · Ctrl+C hủy"));
+        entries.Add("Direct.ShortCancelAlias", new("Ctrl+C", "Ctrl+C", "Ctrl+C", "Strg+C", "Ctrl+C", "Ctrl+C"));
+        entries.Add("Direct.ShortEdit", new("Edit", "Modifica", "Modifier", "Bearbeiten", "Editar", "Sửa"));
+        entries.Add("Direct.ShortTerminal", new("Terminal", "Terminale", "Terminal", "Terminal", "Terminal", "Terminal"));
         entries.Add("Direct.Blocked", new(
             English: "Command blocked: direct mode refuses high, critical or unknown risk. No command was executed.",
             Italian: "Comando bloccato: la modalità direct rifiuta rischi alti, critici o sconosciuti. Nessun comando eseguito.",

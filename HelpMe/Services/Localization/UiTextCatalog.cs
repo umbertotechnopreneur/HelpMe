@@ -66,9 +66,10 @@ internal static partial class UiTextCatalog
         AddFormEntries(entries);
         AddFirstRunEntries(entries);
         AddHomeEntries(entries);
+        AddPaletteEntries(entries);
+        AddHomeCommandHelpEntries(entries);
         AddHelpBrowserEntries(entries);
         AddCommandGuideEntries(entries);
-        AddLennaEntries(entries);
         AddMemoryManagerEntries(entries);
         AddMemoryCliEntries(entries);
         AddMemoryManagerValidationEntries(entries);

@@ -40,14 +40,20 @@ public interface IConsoleShellView
     /// <summary>Applies terminal compatibility preferences for the current invocation.</summary>
     void Configure(ConsoleRenderOptions options);
 
+    /// <summary>Applies the saved font preference to the current terminal session.</summary>
+    void ApplyNerdFontPreference(bool enabled);
+
     /// <summary>Draws a compact product and invocation header while preserving prior terminal output.</summary>
     void RenderHeader(string command, AppSettings? settings, bool hasApiKey);
+
+    /// <summary>Updates the status consumed by inline menus and editors without writing to the terminal.</summary>
+    void UpdatePromptStatus(ShellRuntimeStatus status);
 
     /// <summary>Draws one responsive turn snapshot after a request or on explicit status demand.</summary>
     void RenderRuntimeStatus(ShellRuntimeStatus status);
 
     /// <summary>Shows indeterminate progress while working and retains the measured outcome in scrollback.</summary>
-    Task<T> RunWithStatusAsync<T>(string message, Func<Task<T>> action);
+    Task<T> RunWithStatusAsync<T>(string message, Func<Task<T>> action, bool compact = false);
 
     /// <summary>Displays the shared project banner on exit unless help has already shown it.</summary>
     void RenderFooter();
@@ -57,6 +63,9 @@ public interface IConsoleShellView
 
     /// <summary>Shows a sanitized frameless error without exposing exception internals.</summary>
     void RenderError(string message);
+
+    /// <summary>Shows a license refusal with the available Store action.</summary>
+    void RenderLicenseDenied(AppLicense license);
 
     /// <summary>Shows a short frameless informational message.</summary>
     void RenderNotice(string message);
@@ -79,8 +88,8 @@ public interface IConsoleShellView
     /// <summary>Reads one required text value using a localized passive-view prompt.</summary>
     string ReadText(string prompt);
 
-    /// <summary>Renders product, runtime, source, and safety details as a compact frameless About section.</summary>
-    void RenderVersion(BuildInformation buildInformation, string runtimeVersion, string runtimeIdentifier);
+    /// <summary>Prints the name and build version on one line.</summary>
+    void RenderVersion(BuildInformation buildInformation);
 
     /// <summary>Writes one layout separator line through the passive console boundary.</summary>
     void WriteLine();
@@ -94,7 +103,7 @@ public sealed class ConsoleShellView : IConsoleShellView
 
     #region Fields
 
-    private const string RepositoryUrl = "https://github.com/umbertotechnopreneur/PromptMeUp";
+    private const string RepositoryUrl = ProjectLinks.Repository;
     private readonly IAnsiConsole _console;
     private readonly ILocalizationService _text;
     private readonly IProjectBannerSchedule _projectBannerSchedule;
@@ -116,7 +125,7 @@ public sealed class ConsoleShellView : IConsoleShellView
 
     #region Properties
 
-    public ConsoleRenderOptions Options { get; private set; } = new(false, false);
+    public ConsoleRenderOptions Options => TerminalSession.For(_console).Options;
 
     #endregion
 
@@ -125,8 +134,16 @@ public sealed class ConsoleShellView : IConsoleShellView
     /// <summary>Applies terminal compatibility preferences for the current invocation.</summary>
     public void Configure(ConsoleRenderOptions options)
     {
-        Options = options;
-        TerminalSession.For(_console).Reset(options);
+        var session = TerminalSession.For(_console);
+        session.Reset(options);
+        session.ApplyDisplay(_console, CliDisplayPreferences.Read(out _));
+    }
+
+    /// <summary>Applies the platform icons without interrupting the current conversation.</summary>
+    public void ApplyNerdFontPreference(bool enabled)
+    {
+        var session = TerminalSession.For(_console);
+        session.Options = session.Options with { NerdFont = enabled || Environment.GetEnvironmentVariable("HELPME_NERD_FONT") == "1" };
     }
 
     /// <summary>Draws a compact product and invocation header while preserving prior terminal output.</summary>
@@ -144,9 +161,10 @@ public sealed class ConsoleShellView : IConsoleShellView
     private void RenderOpeningBanner()
     {
         var icon = TerminalTheme.IconPrefix(Options, "✦", "*");
-        var title = $"{icon}[#F5F5F5]P R O M P T M E[/][white] U P[/]";
+        const string name = "HelpMe";
+        var title = $"{icon}[bold {TerminalTheme.Accent}]{name}[/]";
         var width = Math.Max(1, (int)Math.Floor(_console.Profile.Width * 0.8d));
-        var dividerWidth = Math.Max(1, width - (icon.Length + "P R O M P T M E U P".Length) - 1);
+        var dividerWidth = Math.Max(1, width - TerminalText.Width(icon + name) - 1);
 
         _console.WriteLine();
         _console.MarkupLine($"{title} {ThemeSeparator.Markup(dividerWidth)}");
@@ -167,11 +185,36 @@ public sealed class ConsoleShellView : IConsoleShellView
 
     #region Methods
 
-    /// <summary>Draws one responsive turn snapshot after a request or on explicit status demand.</summary>
-    public void RenderRuntimeStatus(ShellRuntimeStatus status)
+    /// <summary>Retains the active turn context for subsequent input and command choices.</summary>
+    public void UpdatePromptStatus(ShellRuntimeStatus status)
     {
         ArgumentNullException.ThrowIfNull(status);
         TerminalSession.For(_console).LastStatus = status;
+    }
+
+    /// <summary>Draws one responsive turn snapshot after a request or on explicit status demand.</summary>
+    public void RenderRuntimeStatus(ShellRuntimeStatus status)
+    {
+        UpdatePromptStatus(status);
+        TerminalTurnHeader.End(_console);
+        if (status.FinalCommands is { } commands)
+        {
+            var summary = commands.Executed == 0 && commands.Cancelled == 0
+                ? _text.Text("Chat.NoCommands")
+                : _text.Text("Shell.FinalCommands", commands.Executed, commands.Cancelled);
+            var line = new Paragraph();
+            line.Append(summary, Style.Parse(TerminalTheme.Primary));
+            if (status.RunningCostUsd > 0m || !status.SessionCostKnown)
+            {
+                var cost = status.SessionCostKnown
+                    ? status.RunningCostUsd.ToString("0.00####", _text.Culture) + " USD"
+                    : _text.Text("Costs.Unavailable");
+                line.Append(" · " + _text.Text("Shell.FinalCost", cost), Style.Parse(TerminalTheme.Muted));
+            }
+            ConversationText.Write(_console, line);
+            return;
+        }
+
         var turnCost = status.HasTurnCost
             ? status.TurnCostUsd.HasValue ? FormatCost(status.TurnCostUsd.Value) : _text.Text("Costs.Unavailable")
             : status.PromptCostUsd.HasValue || status.ResponseCostUsd.HasValue
@@ -201,9 +244,7 @@ public sealed class ConsoleShellView : IConsoleShellView
             metrics.Add(TerminalTheme.CompactMetric(_text.Text("Shell.SessionOutput"), FormatTokens(status.SessionOutputTokens), TerminalTheme.Info));
         }
 
-        var pairs = _console.Profile.Width >= 72 ? 2 : 1;
-        var labelWidth = metrics.Where((_, index) => index % pairs == 0)
-            .Select(metric => new Segment(metric.Label + ":").CellCount())
+        var labelWidth = metrics.Select(metric => new Segment(metric.Label + ":").CellCount())
             .Append(new Segment(_text.Text("Shell.ContextBudget") + ":").CellCount()).Max();
 
         RenderSessionSnapshot(
@@ -226,9 +267,10 @@ public sealed class ConsoleShellView : IConsoleShellView
     /// <typeparam name="T">The operation's result type.</typeparam>
     /// <param name="message">The localized description of the running operation.</param>
     /// <param name="action">The asynchronous operation to execute.</param>
+    /// <param name="compact">Uses only the activity dots and timer during the operation.</param>
     /// <exception cref="ArgumentException">The operation description is blank.</exception>
     /// <exception cref="ArgumentNullException">The operation callback is missing.</exception>
-    public async Task<T> RunWithStatusAsync<T>(string message, Func<Task<T>> action)
+    public async Task<T> RunWithStatusAsync<T>(string message, Func<Task<T>> action, bool compact = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(message);
         ArgumentNullException.ThrowIfNull(action);
@@ -243,19 +285,25 @@ public sealed class ConsoleShellView : IConsoleShellView
         {
             if (Options.NoAnimation || !_console.Profile.Capabilities.Interactive || Console.IsOutputRedirected)
             {
-                _console.Write(new Padder(row, new Padding(indent, 0, 0, 0)));
-                _console.WriteLine();
+                if (session.TurnBorder is null)
+                {
+                    _console.Write(new Padder(row, new Padding(indent, 0, 0, 0)));
+                    _console.WriteLine();
+                }
+                else
+                {
+                    ConversationText.Write(_console, row);
+                }
 
                 return await action().ConfigureAwait(false);
             }
 
+            ProgressColumn[] columns = compact
+                ? [new ModelActivityColumn(indent, elapsed, session.TurnBorder)]
+                : [new TaskDescriptionColumn(), new SpinnerColumn(), new ElapsedTimeColumn()];
             return await _console.Progress()
                 .AutoClear(true)
-                .Columns(
-                    new TaskDescriptionColumn(),
-                    new SpinnerColumn(),
-                    new ProgressBarColumn { Width = 16 },
-                    new ElapsedTimeColumn())
+                .Columns(columns)
                 .StartAsync(async context =>
                 {
                     var task = context.AddTask(new string(' ', indent) + Markup.Escape(message));
@@ -288,16 +336,40 @@ public sealed class ConsoleShellView : IConsoleShellView
 
             if (typeof(T) != typeof(CommandExecutionResult) || outcome != TerminalActivityState.Completed)
             {
-                _console.Write(new Padder(new TerminalActivityRow(message, outcome, elapsed.Elapsed, !Options.NoEmoji),
-                    new Padding(indent, 0, 0, 0)));
-                _console.WriteLine();
+                var label = _text.Text("Terminal.State." + outcome) + " · " + message;
+                var result = new TerminalActivityRow(label, outcome, elapsed.Elapsed, !Options.NoEmoji);
+                if (session.TurnBorder is null)
+                {
+                    _console.Write(new Padder(result, new Padding(indent, 0, 0, 0)));
+                    _console.WriteLine();
+                }
+                else
+                {
+                    ConversationText.Write(_console, result);
+                }
             }
+        }
+    }
+
+    /// <summary>Draws the four-dot model indicator as one progress column.</summary>
+    private sealed class ModelActivityColumn(int indent, Stopwatch elapsed, TerminalTurnBorder? border) : ProgressColumn
+    {
+        private readonly TerminalActivityDots _dots = new();
+
+        /// <summary>Shows the theme-colored dots inside the current model turn.</summary>
+        public override IRenderable Render(RenderOptions options, ProgressTask task, TimeSpan deltaTime)
+        {
+            var row = new Paragraph();
+            if (border is null) row.Append(new string(' ', indent));
+            else row.Append(options.Unicode ? "│ " : "| ", Style.Parse(border.Color));
+            return _dots.Append(row, elapsed.Elapsed, options.Unicode);
         }
     }
 
     /// <summary>Displays the shared project banner on exit unless help has already shown it.</summary>
     public void RenderFooter()
     {
+        TerminalTurnHeader.End(_console);
         if (!Options.SuppressFooter)
         {
             RenderProjectBanner();
@@ -321,7 +393,7 @@ public sealed class ConsoleShellView : IConsoleShellView
         content.AddRow(new Text(" "));
         content.AddRow(new Markup($"[{TerminalTheme.Info} link={RepositoryUrl}]{RepositoryUrl}[/]"));
         content.AddRow(new Text(" "));
-        content.AddRow(new Markup($"[{TerminalTheme.Muted}]Copyright (c) [link=https://umbertogiacobbi.biz]umbertogiacobbi.biz[/][/]"));
+        content.AddRow(new Markup($"[{TerminalTheme.Muted}]Copyright (c) Umberto Giacobbi · [link={ProjectLinks.Website}]umbertogiacobbi.biz[/][/]"));
         TerminalTheme.WriteRule(_console, "hm · help me", TerminalTheme.Accent);
         _console.WriteLine();
         _console.Write(content);
@@ -332,6 +404,7 @@ public sealed class ConsoleShellView : IConsoleShellView
     /// <summary>Shows a sanitized frameless error without exposing exception internals.</summary>
     public void RenderError(string message)
     {
+        TerminalTurnHeader.End(_console);
         var safe = TerminalText.Safe(message);
         var collapse = safe.Length > 400 || safe.Count(character => character == '\n') > 4;
 
@@ -347,17 +420,27 @@ public sealed class ConsoleShellView : IConsoleShellView
         _console.Write(new TerminalActivityRow(summary, TerminalActivityState.Failed, useSymbols: !Options.NoEmoji));
         _console.WriteLine();
         TerminalDisclosure.Write(_console, _text, TerminalTurnKind.Tool, _text.Text("Common.Error"),
-            new Text(safe, Style.Parse(TerminalTheme.Primary)), safe.Length);
+            new Text(safe, Style.Parse(TerminalTheme.Primary)), safe.Length,
+            detailLines: safe.TrimEnd('\n').Count(character => character == '\n') + 1);
+    }
+
+    /// <summary>Presents a failed license check at the terminal boundary.</summary>
+    public void RenderLicenseDenied(AppLicense license)
+    {
+        TerminalTurnHeader.End(_console);
+        var notice = TrialNotice.MarkupFor(_text, license);
+        if (notice.Length > 0) _console.MarkupLine(notice);
+        _console.MarkupLine(Markup.Escape(_text.Text("Trial.Blocked")));
     }
 
     /// <summary>Shows a short frameless informational message.</summary>
     public void RenderNotice(string message)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(message);
-        _console.WriteLine();
+        ConversationText.Blank(_console);
         ConversationText.Write(_console, new Markup(
             $"[bold {TerminalTheme.Info}]{TerminalTheme.IconPrefix(Options, "ℹ", "i")}[/][{TerminalTheme.Primary}]{Markup.Escape(message)}[/]"));
-        _console.WriteLine();
+        ConversationText.Blank(_console);
     }
 
     /// <summary>Identifies each selected skill with its package icon and a readable name color.</summary>
@@ -379,23 +462,31 @@ public sealed class ConsoleShellView : IConsoleShellView
             return $"[bold {color}]{Markup.Escape(label)}[/]";
         });
 
-        _console.WriteLine();
+        ConversationText.Blank(_console);
         ConversationText.Write(_console, new Markup(
             $"[bold {TerminalTheme.Info}]{TerminalTheme.IconPrefix(Options, "ℹ", "i")}[/][{TerminalTheme.Primary}]{_text.Text("Lab.Active", string.Join(", ", names))}[/]"));
-        _console.WriteLine();
+        ConversationText.Blank(_console);
     }
 
     /// <summary>Shows one successful operation message using the shared terminal palette.</summary>
     public void RenderSuccess(string message) =>
-        _console.MarkupLine($"[{TerminalTheme.Success}]{Markup.Escape(message)}[/]");
+        WriteMessage(message, TerminalTheme.Success);
 
     /// <summary>Shows one recoverable warning using the shared terminal palette.</summary>
     public void RenderWarning(string message) =>
-        _console.MarkupLine($"[{TerminalTheme.Warning}]{Markup.Escape(message)}[/]");
+        WriteMessage(message, TerminalTheme.Warning);
 
     /// <summary>Shows low-emphasis explanatory text without leaking Spectre into the application layer.</summary>
     public void RenderMuted(string message) =>
-        _console.MarkupLine($"[{TerminalTheme.Muted}]{Markup.Escape(message)}[/]");
+        WriteMessage(message, TerminalTheme.Muted);
+
+    /// <summary>Continues an active section's edge when a workflow prints a short message.</summary>
+    private void WriteMessage(string message, string color)
+    {
+        var markup = $"[{color}]{Markup.Escape(message)}[/]";
+        if (TerminalSession.For(_console).TurnBorder is null) _console.MarkupLine(markup);
+        else ConversationText.Write(_console, new Markup(markup));
+    }
 
     /// <summary>Shows a compact section heading for a focused command workflow.</summary>
     public void RenderSectionTitle(string message)
@@ -417,44 +508,9 @@ public sealed class ConsoleShellView : IConsoleShellView
         return _console.Prompt(new TextPrompt<string>(Markup.Escape(prompt)));
     }
 
-    /// <summary>Renders product, runtime, source, and safety details as a compact frameless About section.</summary>
-    public void RenderVersion(BuildInformation buildInformation, string runtimeVersion, string runtimeIdentifier)
-    {
-        const string websiteUrl = "https://umbertogiacobbi.biz";
-        const string motto = "Yet another CLI AI assistant :-)";
-        var icon = TerminalTheme.IconPrefix(Options, "✨", "*");
-        var details = TerminalTheme.PairGrid(
-        [
-            TerminalTheme.CompactMetric($"{TerminalTheme.IconPrefix(Options, "◆", "*")}{_text.Text("Shell.Application")}", $"v{buildInformation.Version}", TerminalTheme.Accent),
-            TerminalTheme.CompactMetric($"{TerminalTheme.IconPrefix(Options, "⚙", "~")}{_text.Text("Shell.Runtime")}", $".NET {runtimeVersion}", TerminalTheme.Info),
-            TerminalTheme.CompactMetric($"{TerminalTheme.IconPrefix(Options, "🖥", "OS")}{_text.Text("Shell.Platform")}", runtimeIdentifier),
-            TerminalTheme.CompactMetric($"{TerminalTheme.IconPrefix(Options, "⚖", "=")}{_text.Text("About.License")}", "MIT", TerminalTheme.Success)
-        ], preferredPairs: 2, width: _console.Profile.Width);
-        var buildDetails = TerminalTheme.PairGrid(
-        [
-            TerminalTheme.CompactMetric(_text.Text("About.BuildDate"), buildInformation.BuildTimestamp),
-            TerminalTheme.CompactMetric(_text.Text("About.BuildCommit"), buildInformation.GitCommit)
-        ], preferredPairs: 1, width: _console.Profile.Width);
-        var links = new Grid();
-
-        links.AddColumn(new GridColumn().RightAligned().NoWrap());
-        links.AddColumn(new GridColumn().LeftAligned());
-        links.AddRow(
-            new Markup($"[{TerminalTheme.Muted}]{Markup.Escape(_text.Text("About.Repository"))}:[/]"),
-            new Markup($"[link={RepositoryUrl}]{Markup.Escape(RepositoryUrl)}[/]"));
-        links.AddRow(
-            new Markup($"[{TerminalTheme.Muted}]{Markup.Escape(_text.Text("About.Website"))}:[/]"),
-            new Markup($"[link={websiteUrl}]{Markup.Escape(websiteUrl)}[/]"));
-        TerminalTheme.WriteRule(_console, $"{icon}{_text.Text("About.Title")}", TerminalTheme.Accent);
-        _console.MarkupLine($"[{TerminalTheme.Success}]{Markup.Escape(motto)}[/]");
-        _console.WriteLine();
-        _console.Write(details);
-        _console.Write(buildDetails);
-        _console.WriteLine();
-        _console.Write(links);
-        _console.WriteLine();
-        _console.MarkupLine($"[{TerminalTheme.Info}]{Markup.Escape(_text.Text("About.Note"))}[/]");
-    }
+    /// <summary>Keeps version output usable by scripts, including on a narrow display.</summary>
+    public void RenderVersion(BuildInformation buildInformation) =>
+        _console.Profile.Out.Writer.WriteLine($"HelpMe {buildInformation.Version}");
 
     /// <summary>Writes one layout separator line through the passive console boundary.</summary>
     public void WriteLine() => _console.WriteLine();
@@ -481,7 +537,7 @@ public sealed class ConsoleShellView : IConsoleShellView
                 [
                     TerminalTheme.CompactMetric(TerminalTheme.IconPrefix(Options, "🌐", "@") + _text.Text("Status.Language"), settings.Language.ToUpperInvariant(), TerminalTheme.Accent),
                     TerminalTheme.CompactMetric($"{TerminalTheme.IconPrefix(Options, "🧠", "AI")}{_text.Text("Status.Model")}", settings.Model),
-                    TerminalTheme.CompactMetric($"{TerminalTheme.IconPrefix(Options, "⚙️", "~")}{_text.Text($"Shell.Thinking")}", _text.Text($"Reasoning.{settings.ReasoningEffort}"), TerminalTheme.Info),
+                    TerminalTheme.CompactMetric($"{TerminalTheme.IconPrefix(Options, "🔧", "~")}{_text.Text("Shell.Thinking")}", _text.Text($"Reasoning.{settings.ReasoningEffort}"), TerminalTheme.Info),
                     TerminalTheme.CompactMetric($"{stateIcon}\u00A0AI", state, stateColor)
                 ],
                 preferredPairs: 3,
@@ -517,7 +573,7 @@ public sealed class ConsoleShellView : IConsoleShellView
         var width = Math.Max(1, _console.Profile.Width);
         var labelText = _text.Text("Shell.ContextBudget") + ":";
 
-        labelText = new string(' ', Math.Max(0, Math.Min(firstLabelWidth, width) - new Segment(labelText).CellCount())) + labelText;
+        labelText = TerminalText.PadLeft(labelText, Math.Min(firstLabelWidth, width));
         var valueText = FormatContextUsage(status.ActiveContextTokens, status.ContextBudgetTokens);
         var label = new Text(labelText, Style.Parse(TerminalTheme.Muted));
         var value = new Text(valueText, Style.Parse($"bold {TerminalTheme.Info}"));

@@ -72,11 +72,11 @@ public sealed class HelpView(
 
         if (openGuide is not null && console.Profile.Capabilities.Interactive && console.Profile.Out.IsTerminal)
         {
-            var choice = TerminalChoiceMenu.Select<bool>(console,
+            var choice = TerminalConversationPrompt.Select<bool>(console, text,
             [
                 new TerminalMenuChoice<bool>(false, text.Text("Guide.Finish"), Tone: TerminalMenuTone.Positive),
                 new TerminalMenuChoice<bool>(true, text.Text("Guide.Open"))
-            ]);
+            ], text.Text("Guide.Title"), actions: true);
 
             if (choice) { openGuide(); }
         }
@@ -114,7 +114,7 @@ public sealed class HelpView(
                     Arguments = [new($"\"{text.Text("Help.ExamplePrompt")}\"", text.Text("Help.Argument.Question"))]
                 },
                 new("hm --chat", text.Text("Help.Chat")),
-                new("hm --help", text.Text("Help.Usage"))
+                new("--help, -h, /?", text.Text("Help.Browse.CommandList"))
             ]),
         new("💬", text.Text("Help.Group.Ai"), text.Text("Help.Browse.Ai"),
             [
@@ -123,7 +123,7 @@ public sealed class HelpView(
                     Example = $"hm --query \"{text.Text("Help.ExamplePrompt")}\"",
                     Arguments = [new($"\"{text.Text("Help.ExamplePrompt")}\"", text.Text("Help.Argument.Question"))]
                 },
-                new("--shell auto|pwsh|bash", text.Text("Shell.Help"))
+                new("--shell auto|pwsh|bash|cmd", text.Text("Shell.Help"))
                 {
                     Example = "hm --shell bash \"git status\""
                 },
@@ -132,7 +132,7 @@ public sealed class HelpView(
                     Example = "hm --direct \"git status\"",
                     Arguments = [new("\"git status\"", text.Text("Help.Argument.Question"))]
                 },
-                new("--diagnose [--file <path>]", text.Text("Diagnose.Help"))
+                new("--diagnose [<text> | --file <path>]", text.Text("Diagnose.Help"))
                 {
                     Example = $"hm --diagnose \"{text.Text("Help.Browse.DiagnoseExample")}\"",
                     Arguments = [new($"\"{text.Text("Help.Browse.DiagnoseExample")}\"", text.Text("Help.Argument.Error"))]
@@ -147,7 +147,9 @@ public sealed class HelpView(
                     Example = $"hm --plan \"{text.Text("Help.Browse.PlanExample")}\"",
                     Arguments = [new($"\"{text.Text("Help.Browse.PlanExample")}\"", text.Text("Help.Argument.Goal"))]
                 },
-                new("--preview <copy|move|rename|delete> --file <path>", text.Text("Preview.Help"))
+                new("--preview copy|move --file <path> --output <path> [--pattern <glob>]", text.Text("Help.Browse.PreviewDestination")),
+                new("--preview delete --file <path> [--pattern <glob>]", text.Text("Help.Browse.PreviewDelete")),
+                new("--preview rename --file <path> --prefix <text> [--pattern <glob>]", text.Text("Preview.Help"))
                 {
                     Example = "hm --preview rename --file . --pattern '*.txt' --prefix reviewed-",
                     Arguments =
@@ -166,8 +168,8 @@ public sealed class HelpView(
         new("📊", text.Text("Help.Group.Insight"), text.Text("Help.Browse.Insight"),
             [
                 new("--version, -v", text.Text("Help.Version")) { Example = "hm --version" },
+                new("--lenna", text.Text("Help.Lenna")) { Example = "hm --lenna" },
                 new("--status", text.Text("Help.Status")),
-                new("--lenna, lenna", text.Text("Help.Lenna")) { Example = "hm lenna" },
                 new("--costs", text.Text("Help.Costs")),
                 new("--prepare-logs", text.Text("Help.PrepareLogs")) { Example = "hm --prepare-logs" },
                 new("--where, -where", text.Text("Help.Where")) { Example = "hm --where" },
@@ -176,8 +178,9 @@ public sealed class HelpView(
         new("⚙", text.Text("Help.Group.Setup"), text.Text("Help.Browse.Setup"),
             [
                 new("--setup", text.Text("Help.Setup")),
+                new("--reset [all]", text.Text("Help.Browse.Reset")),
                 new("--ai-setup, --ai-settings", text.Text("AiSettings.Help")) { Example = "hm --ai-setup" },
-                new("--theme", text.Text("Theme.Help")),
+                new("--theme", text.Text("Home.ShortcutHelp", "T") + " " + text.Text("Theme.Help")),
                 new("--path [install|remove|status]", text.Text("Help.Path"))
                 {
                     Example = "hm --path status",
@@ -192,7 +195,7 @@ public sealed class HelpView(
             ]),
         new("🛡", text.Text("Help.Group.Safety"), text.Text("Help.Browse.Safety"),
             [
-                new("--no-animation | --no-emoji", text.Text("Help.Rendering"))
+                new("[--no-animation] [--no-emoji]", text.Text("Help.Rendering"))
                 {
                     Example = "hm --status --no-animation --no-emoji",
                     Arguments =
@@ -233,7 +236,7 @@ public sealed class HelpView(
             OpenHintKey = "Guide.OpenHint"
         },
         new("ℹ️", text.Text("About.Title"), text.Text("About.MenuLabel"),
-            [new("--about, about", text.Text("Help.About")) { Example = "hm about" }])
+            [new("--about, about", text.Text("Home.ShortcutHelp", "A") + " " + text.Text("Help.About")) { Example = "hm about" }])
         {
             Open = about.Render,
             OpenHintKey = "About.OpenHint"
@@ -311,9 +314,9 @@ public sealed class ExecutableLocationView(
             ExecutableLocationAction.OpenContainingFolder
         }.Select(action => new TerminalMenuChoice<ExecutableLocationAction>(
             action, ActionLabel(action), Tone: action == ExecutableLocationAction.DoNothing
-                ? TerminalMenuTone.Muted : TerminalMenuTone.Primary)).ToArray();
+                ? TerminalMenuTone.Negative : TerminalMenuTone.Primary)).ToArray();
 
-        return TerminalChoiceMenu.Select(console, choices, text.Text("Where.Action"));
+        return TerminalConversationPrompt.Select(console, text, choices, text.Text("Where.Action"), actions: true);
     }
 
     /// <summary>Previews the exact file-manager invocation and requests explicit authorization.</summary>
@@ -326,10 +329,7 @@ public sealed class ExecutableLocationView(
         ], preferredPairs: 1, width: console.Profile.Width));
         console.WriteLine();
 
-        return console.Prompt(new ConfirmationPrompt(Markup.Escape(text.Text("Where.Confirm")))
-        {
-            DefaultValue = false
-        });
+        return TerminalConversationPrompt.Confirm(console, text, text.Text("Where.Confirm"));
     }
 
     /// <summary>Reports the authorized file-manager launch or a command that changes the calling terminal manually.</summary>
@@ -467,14 +467,14 @@ public sealed class PortablePathView(
             TerminalTheme.IconPrefix(shell.Options, "↔", "<>") + text.Text("Path.Title"),
             TerminalTheme.Accent);
 
-        return TerminalChoiceMenu.Select<PortablePathAction>(console,
+        return TerminalConversationPrompt.Select<PortablePathAction>(console, text,
         [
             new TerminalMenuChoice<PortablePathAction>(PortablePathAction.Status, text.Text("Path.Status")),
             new TerminalMenuChoice<PortablePathAction>(PortablePathAction.Install, text.Text("Path.Install"),
                 Tone: TerminalMenuTone.Positive),
             new TerminalMenuChoice<PortablePathAction>(PortablePathAction.Remove, text.Text("Path.Remove"),
                 Tone: TerminalMenuTone.Caution)
-        ], text.Text("Path.Action"));
+        ], text.Text("Path.Action"), actions: true);
     }
 
     /// <summary>Shows the exact persistent target and asks before a mutating PATH operation.</summary>
@@ -498,10 +498,7 @@ public sealed class PortablePathView(
             return false;
         }
 
-        return preauthorized || console.Prompt(new ConfirmationPrompt(Markup.Escape(text.Text("Path.Confirm")))
-        {
-            DefaultValue = false
-        });
+        return preauthorized || TerminalConversationPrompt.Confirm(console, text, text.Text("Path.Confirm"));
     }
 
     /// <summary>Reports persistent PATH presence after inspection or mutation.</summary>

@@ -43,9 +43,16 @@ public sealed class AboutWorkflow(IAboutView view, IConsoleShellView shell, ILoc
             text.SetLanguage(options.Language);
         }
 
-        shell.Configure(new ConsoleRenderOptions(options.NoAnimation, options.NoEmoji, SuppressFooter: true));
         cancellationToken.ThrowIfCancellationRequested();
-        view.Render();
+        if (options.AboutFromHome)
+        {
+            view.RenderFromHome();
+        }
+        else
+        {
+            shell.Configure(new ConsoleRenderOptions(options.NoAnimation, options.NoEmoji, SuppressFooter: true));
+            view.Render();
+        }
 
         return 0;
     }

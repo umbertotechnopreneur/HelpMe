@@ -81,6 +81,10 @@ public sealed class CommandLineParser : ICommandLineParser
             var argument = args[index];
             switch (argument.ToLowerInvariant())
             {
+                case "--":
+                    queryParts.AddRange(args.Skip(index + 1));
+                    index = args.Count;
+                    break;
                 case "--shell":
                     if (shell is not null || !TryReadValue(args, ref index, argument, out var shellName, out _))
                         return Failure("Shell.Usage");
@@ -188,6 +192,12 @@ public sealed class CommandLineParser : ICommandLineParser
                         return FailureMessage(aboutError);
                     }
                     break;
+                case "--lenna":
+                    if (!TrySelect(AppCommand.Lenna, ref command, ref commandWasSelected, out var lennaError))
+                    {
+                        return FailureMessage(lennaError);
+                    }
+                    break;
                 case "--setup":
                     if (!TrySelect(AppCommand.Setup, ref command, ref commandWasSelected, out var setupError))
                     {
@@ -221,12 +231,6 @@ public sealed class CommandLineParser : ICommandLineParser
                     if (!TrySelect(AppCommand.Status, ref command, ref commandWasSelected, out var statusError))
                     {
                         return FailureMessage(statusError);
-                    }
-                    break;
-                case "--lenna":
-                    if (!TrySelect(AppCommand.Lenna, ref command, ref commandWasSelected, out var lennaError))
-                    {
-                        return FailureMessage(lennaError);
                     }
                     break;
                 case "--chat":
@@ -410,12 +414,9 @@ public sealed class CommandLineParser : ICommandLineParser
         }
 
         if (!commandWasSelected && queryParts.Count == 1
-            && (queryParts[0].Equals("lenna", StringComparison.OrdinalIgnoreCase)
-                || queryParts[0].Equals("about", StringComparison.OrdinalIgnoreCase)))
+            && queryParts[0].Equals("about", StringComparison.OrdinalIgnoreCase))
         {
-            command = queryParts[0].Equals("lenna", StringComparison.OrdinalIgnoreCase)
-                ? AppCommand.Lenna
-                : AppCommand.About;
+            command = AppCommand.About;
             commandWasSelected = true;
             queryParts.Clear();
         }

@@ -20,6 +20,7 @@
 using Microsoft.Extensions.Logging;
 using HelpMe.Models;
 using HelpMe.Services;
+using HelpMe.Services.Sqlite;
 
 namespace HelpMe.Tests;
 
@@ -96,9 +97,9 @@ public sealed class PreferredNameSettingsTests
         }
     }
 
-    /// <summary>Adds an empty name and upgrades a legacy database while preserving its preferences, preamble, and notes.</summary>
+    /// <summary>Rejects legacy settings while preserving their preferences and notes.</summary>
     [Fact]
-    public async Task Database_LegacySettings_AddEmptyNameIdempotently()
+    public async Task Database_LegacySettings_AreRejectedWithoutChangingData()
     {
         using var fixture = new RegressionFixture();
         await fixture.Database.InitializeAsync(default);
@@ -112,7 +113,6 @@ public sealed class PreferredNameSettingsTests
             ContextTokenBudget = 24_000,
             CustomInstruction = "Keep this existing preamble."
         }, default);
-        var original = await fixture.Database.LoadSettingsAsync(default);
         await fixture.ScalarAsync("""
             ALTER TABLE app_settings DROP COLUMN preferred_name;
             INSERT INTO persistent_memories (id, scope_key, body, updated_unix)
@@ -121,14 +121,11 @@ public sealed class PreferredNameSettingsTests
             """, ("$id", Guid.NewGuid().ToString("N")));
         Assert.Equal(3L, await fixture.ScalarAsync("PRAGMA user_version;"));
 
-        await fixture.Database.InitializeAsync(default);
-        await fixture.Database.InitializeAsync(default);
-
-        Assert.Equal(original, await fixture.Database.LoadSettingsAsync(default));
-        Assert.Equal(string.Empty, await fixture.ScalarAsync("SELECT preferred_name FROM app_settings;"));
-        Assert.Equal(1L, await fixture.ScalarAsync("SELECT COUNT(*) FROM pragma_table_info('app_settings') WHERE name = 'preferred_name';"));
+        await Assert.ThrowsAsync<UnsupportedDatabaseSchemaException>(() => fixture.Database.InitializeAsync(default));
+        Assert.Equal("fr", await fixture.ScalarAsync("SELECT language FROM app_settings;"));
+        Assert.Equal(0L, await fixture.ScalarAsync("SELECT COUNT(*) FROM pragma_table_info('app_settings') WHERE name = 'preferred_name';"));
         Assert.Equal("Keep this saved note.", await fixture.ScalarAsync("SELECT body FROM persistent_memories;"));
-        Assert.Equal(9L, await fixture.ScalarAsync("PRAGMA user_version;"));
+        Assert.Equal(3L, await fixture.ScalarAsync("PRAGMA user_version;"));
     }
 
     /// <summary>Persists only the normalized name, survives reinitialization, and clears it without altering other settings.</summary>
@@ -207,7 +204,8 @@ public sealed class PreferredNameSettingsTests
     {
         using var fixture = new RegressionFixture();
         var logger = new RecordingLogger();
-        var database = new SqliteDatabaseService(fixture.Paths, logger, new PromptInjectionProtectionService(), new SensitiveDataRedactor());
+        var database = new SqliteDatabaseService(fixture.Paths, logger, new PromptInjectionProtectionService(), new SensitiveDataRedactor(),
+            new SkillsAndMemoryStore(fixture.Paths, new SensitiveDataRedactor(), new LocalizationService()));
         await database.InitializeAsync(default);
         const string name = "SyntheticPrivateNickname42";
         await database.SaveSettingsAsync((await database.LoadSettingsAsync(default)) with { PreferredName = name }, default);

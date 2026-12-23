@@ -33,7 +33,11 @@ public sealed record TerminalThemeColors(
     string Warning,
     string Error,
     string SelectionBackground,
-    string SelectionForeground);
+    string SelectionForeground)
+{
+    internal const string NegativeActionBackground = "#792640";
+    internal const string NegativeActionForeground = "#FFF4F7";
+}
 
 /// <summary>Describes one versioned terminal theme with a stable persisted identifier.</summary>
 public sealed record TerminalThemeDefinition(int Version, string Id, string Name, TerminalThemeColors Colors)
@@ -59,7 +63,7 @@ public sealed record TerminalThemeDefinition(int Version, string Id, string Name
             "#7CE6A2", "#FFD479", "#FF9B9B", "#4EDAE9", "#081820"))
     {
         Author = "HelpMe contributors",
-        Website = "https://github.com/umbertotechnopreneur/PromptMeUp",
+        Website = "https://github.com/umbertotechnopreneur/helpMe",
         Description = "Bright cyan and blue accents on a deep blue background."
     };
 

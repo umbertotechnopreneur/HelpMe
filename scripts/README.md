@@ -30,6 +30,10 @@ pwsh -NoProfile -File ./scripts/HelpMe.ps1 -Command test
 pwsh -NoProfile -File ./scripts/HelpMe.ps1 -Command clean
 ```
 
+## Existing databases
+
+The application uses SQLite schema 12 and does not automatically upgrade an existing schema 11 database. Close HelpMe and back up the database before carrying out any separately authorized manual migration.
+
 Builds use `artifacts/build`; test results use `artifacts/test-results`. `clean` runs `dotnet clean` and removes those transient directories, disposable CLI smoke data, and the CI notice-check output. It leaves packages, backups, and unrelated task directories alone. No command commits, pushes, changes a version, or publishes a release.
 
 ## Linux Debian packages
@@ -52,7 +56,7 @@ artifacts/deb/release/linux-arm64/helpme_<version>_arm64.deb
 
 Each output directory retains the package, `SHA256SUMS.txt`, and `package.json`. Intermediate publish and build trees are cleaned even after failure. An existing package is preserved: reinstall it directly, or use a fresh `-OutputDirectory artifacts/<task>`. Do not change versions to work around existing output.
 
-The package includes the .NET runtime and declares native libraries as dependencies. Files install under `/usr/lib/helpme`, with `/usr/bin/hm` as the command. The builder uses a native temporary directory to preserve Unix permissions even when your checkout is on NTFS. It does not run the app, install the package, alter shell profiles, or touch saved HelpMe data.
+The framework-dependent package declares `dotnet-runtime-10.0` and native libraries as dependencies. Configure a suitable package feed for your Debian version and architecture, or obtain the Microsoft .NET 10 Runtime from [Microsoft](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). Files install under `/usr/lib/helpme`, with `/usr/bin/hm` as the command. The builder uses a native temporary directory to preserve Unix permissions even when your checkout is on NTFS. It does not run the app, install the package, alter shell profiles, or touch saved HelpMe data.
 
 Install a matching native package explicitly:
 
@@ -72,6 +76,8 @@ Use `HelpMe.ps1 -Command build`, `-Command test`, `-Command deb`, `-Command stor
 
 The owner chooses the source version and creates an annotated `v<version>` tag only after that source is on `main`. A release run verifies the tag and source before preparing a draft with both Debian packages and checksums. You review and publish the draft. A manual rehearsal builds downloadable CI artifacts without creating a release or tag. Merging into `main` does not publish anything.
 
-The Store workflow creates unsigned Windows x64 and ARM64 MSIX files for separate Partner Center submission. It does not upload to the Store. `store-msix` is restricted to GitHub Actions. The `msix` command packages an already prepared Windows payload; `install-debug-msix` retains the explicit owner-selected four-part version and current-user certificate flow.
+The Store workflow creates unsigned Windows x64 and ARM64 MSIX files for separate Partner Center submission. It does not upload to the Store. Store, Debug, and Private packages require a separately installed Microsoft .NET 10 Runtime matching the package architecture; obtain it from [Microsoft](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). `store-msix` is restricted to GitHub Actions. The `msix` command packages an already prepared framework-dependent Windows payload. Debug and Private packages use the owner's official Certum certificate, selected through `VIBEWARE_RELEASE_CERTIFICATE_THUMBPRINT` and available with its private key in the current user's certificate store. Their publisher is the certificate subject; the Store identity remains unchanged. A different publisher produces a different Windows package identity and does not replace an older package signed under another publisher. `install-debug-msix` retains the explicit owner-selected four-part version and requires separate installation authorization.
+
+The MSIX Start-menu entry uses a small Windows launcher to open the terminal; the `hm.exe` execution alias continues to invoke the console app directly. Before installing a Debug package, the helper checks for a compatible shared .NET 10 Runtime for the selected architecture. It reports a missing prerequisite and its official download location without installing it.
 
 Keep only the latest validated package for each channel and architecture, its checksum, and minimal metadata. Preserve pending Store uploads, requested rollback packages, backups, and unresolved failure evidence. Clean generated output with literal, verified paths under `artifacts/`; never wipe the whole directory. Full repository rules are in [AGENTS.md](../AGENTS.md).

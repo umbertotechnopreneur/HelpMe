@@ -17,6 +17,7 @@
  * VBWR E */
 
 
+using HelpMe.Services;
 using Spectre.Console;
 using Spectre.Console.Rendering;
 
@@ -30,7 +31,7 @@ internal sealed class VibeWareBrand(IAnsiConsole console, IRenderable content, b
 
     #region Fields
 
-    internal const string ManifestoUrl = "https://umbertogiacobbi.biz/vibeware/manifesto";
+    internal const string ManifestoUrl = ProjectLinks.Manifesto;
     private const int ImageSize = 20;
     private static readonly Lazy<byte[]> Pixels = new(LoadPixels);
 

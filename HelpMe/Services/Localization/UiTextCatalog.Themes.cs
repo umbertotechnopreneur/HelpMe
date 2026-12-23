@@ -26,6 +26,56 @@ internal static partial class UiTextCatalog
     /// <summary>Adds localized theme metadata, palette semantics, and bundled names for every supported language.</summary>
     private static void AddThemeEntries(Dictionary<string, LocalizedText> entries)
     {
+        entries.Add("Theme.Preference.Scope", new(
+            "Apply to", "Applica a", "Appliquer à", "Anwenden auf", "Aplicar a", "Áp dụng cho"));
+        entries.Add("Theme.Preference.ScopeInherit", new(
+            "Use common theme", "Usa il tema comune", "Utiliser le thème commun",
+            "Gemeinsames Design verwenden", "Usar el tema común", "Dùng giao diện chung"));
+        entries.Add("Theme.Preference.ScopeApp", new(
+            "This app", "Solo questa app", "Cette application",
+            "Nur diese App", "Solo esta aplicación", "Chỉ ứng dụng này"));
+        entries.Add("Theme.Preference.ScopeCommon", new(
+            "Set common theme", "Imposta il tema comune", "Définir le thème commun",
+            "Gemeinsames Design festlegen", "Definir el tema común", "Đặt giao diện chung"));
+        entries.Add("Theme.Preference.Palette", new(
+            "Palette", "Palette", "Palette", "Farbpalette", "Paleta", "Bảng màu"));
+        entries.Add("Theme.Preference.Preview", new(
+            "Preview · {0}", "Anteprima · {0}", "Aperçu · {0}", "Vorschau · {0}", "Vista previa · {0}", "Xem trước · {0}"));
+        entries.Add("Theme.Preference.Controls", new(
+            "Choose an app or common palette. Save applies it. Cancel keeps the active theme.",
+            "Scegli una palette per l’app o comune. Salva applica la scelta. Annulla mantiene il tema attivo.",
+            "Choisissez une palette locale ou commune. Enregistrer l’applique. Annuler conserve le thème actif.",
+            "Wählen Sie eine Palette für die App oder alle Apps. Speichern übernimmt sie. Abbrechen behält das aktive Design.",
+            "Elige una paleta local o común. Guardar la aplica. Cancelar conserva el tema activo.",
+            "Chọn bảng màu riêng hoặc chung. Lưu áp dụng lựa chọn. Hủy giữ giao diện đang dùng."));
+        entries.Add("Theme.Preference.Inherit", new(
+            "Use common theme · {0}", "Usa il tema comune · {0}", "Utiliser le thème commun · {0}",
+            "Gemeinsames Design verwenden · {0}", "Usar el tema común · {0}", "Dùng giao diện chung · {0}"));
+        entries.Add("Theme.Preference.Fallback", new(
+            "Use common theme when set · currently {0}", "Usa il tema comune quando impostato · ora {0}",
+            "Utiliser le thème commun s’il est défini · actuellement {0}",
+            "Gemeinsames Design verwenden, wenn festgelegt · aktuell {0}",
+            "Usar el tema común si está definido · ahora {0}", "Dùng giao diện chung nếu đã đặt · hiện là {0}"));
+        entries.Add("Theme.Preference.Common", new(
+            "Set common theme · {0}", "Imposta il tema comune · {0}", "Définir le thème commun · {0}",
+            "Gemeinsames Design festlegen · {0}", "Definir el tema común · {0}", "Đặt giao diện chung · {0}"));
+        entries.Add("Theme.Preference.App", new(
+            "This app · {0}", "Solo questa app · {0}", "Cette application · {0}",
+            "Nur diese App · {0}", "Solo esta aplicación · {0}", "Chỉ ứng dụng này · {0}"));
+        entries.Add("Theme.Preference.Invalid", new(
+            "Couldn't use the theme in {0}. Check the theme ID and file permissions.",
+            "Impossibile usare il tema in {0}. Controlla l’identificativo e i permessi del file.",
+            "Impossible d’utiliser le thème de {0}. Vérifiez son identifiant et les droits du fichier.",
+            "Das Design aus {0} konnte nicht verwendet werden. Prüfen Sie Design-ID und Dateiberechtigungen.",
+            "No se pudo usar el tema de {0}. Revisa el identificador y los permisos del archivo.",
+            "Không dùng được giao diện trong {0}. Hãy kiểm tra mã giao diện và quyền của tệp."));
+        entries.Add("Theme.Preference.SaveFailed", new(
+            "Couldn't save the theme preference. Check that the VibeWare CLI configuration folder is writable.",
+            "Impossibile salvare il tema. Controlla che la cartella di configurazione VibeWare CLI sia scrivibile.",
+            "Impossible d’enregistrer le thème. Vérifiez les droits d’écriture du dossier VibeWare CLI.",
+            "Das Design konnte nicht gespeichert werden. Prüfen Sie die Schreibrechte für den VibeWare-CLI-Ordner.",
+            "No se pudo guardar el tema. Revisa los permisos de escritura de la carpeta de VibeWare CLI.",
+            "Không lưu được giao diện. Hãy kiểm tra quyền ghi vào thư mục cấu hình VibeWare CLI."));
         entries.Add("Theme.Metadata.Path", new(
             English: "Theme file",
             Italian: "File del tema",

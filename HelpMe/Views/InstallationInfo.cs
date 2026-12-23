@@ -30,10 +30,8 @@ internal sealed class InstallationInfo(ILocalizationService text, BuildInformati
 
     #region Fields
 
-    private const string RepositoryUrl = "https://github.com/umbertotechnopreneur/PromptMeUp";
-    private const string AuthorUrl = "https://umbertogiacobbi.biz";
-    private const string PrivacyUrl = "https://umbertogiacobbi.biz/privacy/";
-    private const string TermsUrl = "https://umbertogiacobbi.biz/terms/";
+    private const string PrivacyUrl = ProjectLinks.Privacy;
+    private const string TermsUrl = ProjectLinks.Terms;
 
     #endregion
 
@@ -50,8 +48,8 @@ internal sealed class InstallationInfo(ILocalizationService text, BuildInformati
     /// <summary>Shows localized links in the About footer, with visible URLs for plain terminals.</summary>
     /// <param name="text">Localization used for the visible link names.</param>
     internal static IRenderable CreateAboutLinks(ILocalizationService text) => new Rows(
-        CreateAboutLink(text.Text("About.Website"), AuthorUrl),
-        CreateAboutLink(text.Text("About.Repository"), RepositoryUrl),
+        CreateAboutLink(text.Text("About.Website"), ProjectLinks.Website),
+        CreateAboutLink(text.Text("About.Repository"), ProjectLinks.Repository),
         CreateAboutLink(text.Text("About.Terms"), TermsUrl),
         CreateAboutLink(text.Text("About.Privacy"), PrivacyUrl));
 
@@ -86,13 +84,14 @@ internal sealed class InstallationInfo(ILocalizationService text, BuildInformati
         if (renderCard) AddDetail(details, narrowDetails, "Footer.Version", buildInformation.Version);
         AddDetail(details, narrowDetails, "About.BuildDate", buildInformation.BuildTimestamp);
         AddDetail(details, narrowDetails, "About.BuildCommit", buildInformation.GitCommit);
-        AddDetail(details, narrowDetails, "About.BuildMachine", buildInformation.MachineName);
+        AddDetail(details, narrowDetails, "Shell.Runtime", $".NET {Environment.Version}");
+        AddDetail(details, narrowDetails, "Shell.Platform", System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier);
         if (renderCard)
         {
             AddDetail(details, narrowDetails, "About.Author", "Umberto Giacobbi");
             AddDetail(details, narrowDetails, "About.License", "MIT");
         }
-        AddDetail(details, narrowDetails, "About.Platforms", "Windows / Linux / macOS");
+        AddDetail(details, narrowDetails, "About.Platforms", "Windows / Linux");
 
         IRenderable installationDetails = width >= 65 ? details : new Rows(narrowDetails);
         if (!renderCard) return installationDetails;
@@ -100,10 +99,10 @@ internal sealed class InstallationInfo(ILocalizationService text, BuildInformati
         return new Rows(
             installationDetails,
             new Text(text.Text("About.Repository"), Style.Parse(TerminalTheme.Muted)),
-            new Markup($"[underline {TerminalTheme.Info} link={RepositoryUrl}]{RepositoryUrl}[/]"),
+            new Markup($"[underline {TerminalTheme.Info} link={ProjectLinks.Repository}]{ProjectLinks.Repository}[/]"),
             new Text(" "),
             new Text(text.Text("About.Website"), Style.Parse(TerminalTheme.Muted)),
-            new Markup($"[underline {TerminalTheme.Info} link={AuthorUrl}]{AuthorUrl}[/]"),
+            new Markup($"[underline {TerminalTheme.Info} link={ProjectLinks.Website}]{ProjectLinks.Website}[/]"),
             new Text(" "),
             new Text(text.Text("About.Privacy"), Style.Parse(TerminalTheme.Muted)),
             new Markup($"[underline {TerminalTheme.Info} link={PrivacyUrl}]{PrivacyUrl}[/]"),

@@ -41,6 +41,11 @@ internal sealed class SetupCommandHandler(
             case AppCommand.AiSettings:
                 return await RunSetupAsync(settings, cancellationToken, SettingsSection.Ai).ConfigureAwait(false);
             case AppCommand.Theme:
+                if (options.ThemeFromHome)
+                {
+                    CommandPreconditions.RequireInteractive(text);
+                    return setup.RunHomeTheme(settings, cancellationToken);
+                }
                 return await RunSetupAsync(settings, cancellationToken, SettingsSection.Theme).ConfigureAwait(false);
             case AppCommand.Where:
                 return await installation.RunWhereAsync(CommandPreconditions.IsInteractive, cancellationToken).ConfigureAwait(false);

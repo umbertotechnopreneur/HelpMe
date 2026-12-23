@@ -35,15 +35,33 @@ public sealed class DiagnosticBundleService(AppPaths paths, ISensitiveDataRedact
 {
     #region Fields
 
-    private const int MaximumLogFiles = 14;
+    private const int MaximumLogFiles = 7;
     private const int MaximumBytesPerLog = 4 * 1024 * 1024;
 
     #endregion
 
     #region Methods
 
-    /// <summary>Writes machine metadata and recent redacted logs to a new ZIP in the requested directory.</summary>
-    public async Task<DiagnosticBundleResult> PrepareAsync(string outputDirectory, CancellationToken cancellationToken)
+    /// <summary>Captures the diagnostic fields and eligible file list without creating an archive.</summary>
+    internal sealed record Preview(DateTimeOffset CreatedAt, FileInfo[] Logs)
+    {
+        /// <summary>Returns the same technical fields that will be written to diagnostics.json.</summary>
+        internal string Describe(bool includeLogs) => DiagnosticsJson(CreatedAt, includeLogs ? Logs.Length : 0);
+    }
+
+    /// <summary>Prepares the reviewed export in the local support folder only after confirmation.</summary>
+    internal Task<DiagnosticBundleResult> PrepareForSupportAsync(Preview preview, bool includeLogs)
+    {
+        var destination = Directory.CreateDirectory(Path.Combine(paths.DataDirectory, "diagnostics"));
+        return WriteArchiveAsync(destination.FullName, preview, includeLogs, CancellationToken.None);
+    }
+
+    /// <summary>Opens a support email for the user to review in their own mail client.</summary>
+    public bool OpenSupportEmail(DiagnosticBundleResult bundle) =>
+        VibeWareDiagnostics.OpenEmailDraft("HelpMe", bundle.Path) != SupportEmailResult.NoEmailApp;
+
+    /// <summary>Writes the full bundle when the user explicitly invokes the log export command.</summary>
+    public Task<DiagnosticBundleResult> PrepareAsync(string outputDirectory, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(outputDirectory);
         var destination = Path.GetFullPath(outputDirectory);
@@ -52,25 +70,56 @@ public sealed class DiagnosticBundleService(AppPaths paths, ISensitiveDataRedact
             throw new DirectoryNotFoundException("The output directory is unavailable.");
         }
 
+        return WriteArchiveAsync(destination, CreatePreview(), true, cancellationToken);
+    }
+
+    /// <summary>Lists recent eligible logs without reading them or modifying the data directory.</summary>
+    internal Preview CreatePreview()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var since = now.AddDays(-7);
         var logFiles = Directory.Exists(paths.LogsDirectory)
-            ? new DirectoryInfo(paths.LogsDirectory).EnumerateFiles("helpme-*.log", SearchOption.TopDirectoryOnly)
-                .Where(file => (file.Attributes & FileAttributes.ReparsePoint) == 0)
+            ? new DirectoryInfo(paths.LogsDirectory).EnumerateFiles("*.log", SearchOption.TopDirectoryOnly)
+                .Where(file => (file.Attributes & FileAttributes.ReparsePoint) == 0
+                    && file.LastWriteTimeUtc >= since.UtcDateTime && file.LastWriteTimeUtc <= now.UtcDateTime
+                    && (file.Name.StartsWith("VibeWare-", StringComparison.Ordinal) ||
+                        file.Name.StartsWith("helpme-", StringComparison.Ordinal)))
                 .OrderByDescending(file => file.LastWriteTimeUtc)
                 .Take(MaximumLogFiles)
                 .ToArray()
             : [];
-        var zipPath = ReservePath(destination);
+        return new(now, logFiles);
+    }
+
+    /// <summary>Exports the reviewed fields and only the selected log files.</summary>
+    private async Task<DiagnosticBundleResult> WriteArchiveAsync(string destination, Preview preview, bool includeLogs,
+        CancellationToken cancellationToken)
+    {
+        var now = preview.CreatedAt;
+        var since = now.AddDays(-7);
+        var logFiles = includeLogs ? preview.Logs : [];
+        var stream = OpenArchive(destination, now);
+        var zipPath = stream.Name;
         try
         {
-            await using var stream = new FileStream(zipPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None,
-                bufferSize: 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            await using var output = stream;
             using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true, Encoding.UTF8))
             {
                 await WriteTextAsync(archive, "README.txt", Readme(logFiles.Length), cancellationToken).ConfigureAwait(false);
-                await WriteTextAsync(archive, "diagnostics.json", DiagnosticsJson(logFiles.Length), cancellationToken).ConfigureAwait(false);
+                await WriteTextAsync(archive, "manifest.json", JsonSerializer.Serialize(new
+                {
+                    format = "vibeware-diagnostics-v1",
+                    app = "HelpMe",
+                    fromUtc = since,
+                    createdUtc = now
+                }), cancellationToken).ConfigureAwait(false);
+                await WriteTextAsync(archive, "diagnostics.json", preview.Describe(includeLogs), cancellationToken).ConfigureAwait(false);
                 foreach (var log in logFiles)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
+                    log.Refresh();
+                    if (!log.Exists || (log.Attributes & FileAttributes.ReparsePoint) != 0)
+                        throw new IOException("A selected log is no longer available.");
                     var content = await ReadLogTailAsync(log.FullName, cancellationToken).ConfigureAwait(false);
                     content = Sanitize(content);
                     await WriteTextAsync(archive, "logs/" + log.Name, content, cancellationToken).ConfigureAwait(false);
@@ -94,30 +143,32 @@ public sealed class DiagnosticBundleService(AppPaths paths, ISensitiveDataRedact
 
     #region Implementation
 
-    /// <summary>Reserves a timestamped filename without replacing an existing support archive.</summary>
-    private static string ReservePath(string directory)
+    /// <summary>Claims a new filename before writing so concurrent exports cannot replace one another.</summary>
+    private static FileStream OpenArchive(string directory, DateTimeOffset now)
     {
-        var timestamp = DateTimeOffset.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        var timestamp = now.ToString("yyyyMMdd'T'HHmmssfff'Z'", CultureInfo.InvariantCulture);
         for (var suffix = 0; suffix < 100; suffix++)
         {
             var extra = suffix == 0 ? string.Empty : $"-{suffix}";
-            var candidate = Path.Combine(directory, $"HelpMe-support-{timestamp}{extra}.zip");
-            if (!File.Exists(candidate))
+            var candidate = Path.Combine(directory, $"VibeWare-HelpMe-diagnostics-{timestamp}{extra}.zip");
+            try
             {
-                return candidate;
+                return new FileStream(candidate, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None,
+                    bufferSize: 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
             }
+            catch (IOException) when (File.Exists(candidate)) { }
         }
         throw new IOException("Could not reserve a unique support archive name.");
     }
 
     /// <summary>Builds a privacy-limited machine snapshot without names, addresses, serials, or environment values.</summary>
-    private static string DiagnosticsJson(int logFileCount) => JsonSerializer.Serialize(new
+    private static string DiagnosticsJson(DateTimeOffset createdAt, int logFileCount) => JsonSerializer.Serialize(new
     {
-        generatedAtUtc = DateTimeOffset.UtcNow,
+        generatedAtUtc = createdAt,
         application = new
         {
             name = "HelpMe",
-            version = typeof(DiagnosticBundleService).Assembly.GetName().Version?.ToString(),
+            version = BuildInformationReader.Read().Version,
             packaged = AppContext.BaseDirectory.Contains("WindowsApps", StringComparison.OrdinalIgnoreCase)
         },
         system = new
@@ -146,8 +197,8 @@ public sealed class DiagnosticBundleService(AppPaths paths, ISensitiveDataRedact
     private static string Readme(int logFileCount) => $"""
         HelpMe support bundle
 
-        This archive was created locally by hm --prepare-logs.
-        It contains diagnostics.json and {logFileCount} available diagnostic log file(s).
+        This archive was created locally by HelpMe.
+        It contains a format manifest, diagnostics.json, and {logFileCount} available diagnostic log file(s).
         Each log is redacted again while the archive is created. Large logs contain only their most recent 4 MiB.
 
         It does not include the HelpMe database, conversations, memories, API keys, environment variables,

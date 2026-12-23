@@ -35,7 +35,8 @@ internal sealed class SettingsPromptForm(IAnsiConsole console, ILocalizationServ
     #region Methods
 
     /// <summary>Edits the shared draft from the requested section and saves only through the explicit action.</summary>
-    internal bool Run(IReadOnlyList<FormPage> pages, int initialPage, Func<string?> validate)
+    internal bool Run(IReadOnlyList<FormPage> pages, int initialPage, Func<string?> validate,
+        string titleKey = "Settings.Title")
     {
         var pageIndex = initialPage;
 
@@ -46,7 +47,7 @@ internal sealed class SettingsPromptForm(IAnsiConsole console, ILocalizationServ
             var fields = page.Fields.Where(field => field.IsVisible?.Invoke() != false).ToArray();
 
             TerminalTheme.WriteSection(console,
-                TerminalTheme.IconPrefix(options, "⚙️", "~") + text.Text("Settings.Title"), FullscreenForm.SectionTitle(page, text, options));
+                TerminalTheme.IconPrefix(options, "⚙️", "~") + text.Text(titleKey), FullscreenForm.SectionTitle(page, text, options));
             RenderFields(fields);
 
             if (page.Overview is { } overview)
@@ -62,7 +63,7 @@ internal sealed class SettingsPromptForm(IAnsiConsole console, ILocalizationServ
             }
 
             var actions = fields.Select((field, index) => new PromptAction("field", index, FullscreenForm.FieldLabel(field, text)))
-                .Concat(pages.Select((section, index) => new PromptAction("section", index,
+                .Concat(pages.Where(_ => pages.Count > 1).Select((section, index) => new PromptAction("section", index,
                     text.Text("Form.Sections") + ": " + FullscreenForm.SectionTitle(section, text, options))))
                 .Append(new PromptAction("save", 0, TerminalTheme.IconPrefix(options, "💾", "+") + text.Text("Form.Save")))
                 .Append(new PromptAction("cancel", 0, TerminalTheme.IconPrefix(options, "↩️", "x") + text.Text("Form.Cancel")))
@@ -71,10 +72,11 @@ internal sealed class SettingsPromptForm(IAnsiConsole console, ILocalizationServ
                 Tone: action.Kind switch
                 {
                     "save" => TerminalMenuTone.Positive,
-                    "cancel" => TerminalMenuTone.Caution,
+                    "cancel" => TerminalMenuTone.Negative,
                     _ => TerminalMenuTone.Primary
                 })).ToArray();
-            var selected = TerminalChoiceMenu.Select(console, menuChoices, text.Text(page.HelpKey ?? "Form.Help"));
+            var selected = TerminalConversationPrompt.Select(console, text, menuChoices,
+                text.Text(page.HelpKey ?? "Form.Help"), echoSelection: false, trailingActions: 2);
 
             switch (selected.Kind)
             {
@@ -164,10 +166,16 @@ internal sealed class SettingsPromptForm(IAnsiConsole console, ILocalizationServ
                 throw new InvalidOperationException("A choice field needs at least one available value.");
             }
 
-            var ordered = choices.OrderBy(choice => choice.Value == field.Read() ? 0 : 1)
-                .Select(choice => new TerminalMenuChoice<FormChoice>(choice, choice.Label)).ToArray();
+            var binary = choices.All(choice => choice.Value is "true" or "false");
+            var current = field.Read();
+            var ordered = choices.OrderBy(choice => choice.Value == current ? 0 : 1)
+                .Select(choice => new TerminalMenuChoice<FormChoice>(choice, choice.Label, Tone: binary
+                    ? choice.Value == "true" ? TerminalMenuTone.Positive : TerminalMenuTone.Negative
+                    : TerminalMenuTone.Primary)).ToArray();
 
-            value = TerminalChoiceMenu.Select(console, ordered, FullscreenForm.FieldLabel(field, text)).Value;
+            var title = FullscreenForm.FieldLabel(field, text);
+            value = (binary ? TerminalConversationPrompt.Select(console, text, ordered, title, actions: true)
+                : TerminalChoiceMenu.Select(console, ordered, title)).Value;
         }
         else
         {

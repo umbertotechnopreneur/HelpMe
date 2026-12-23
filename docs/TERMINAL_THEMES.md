@@ -1,8 +1,27 @@
 # Terminal themes
 
-Pick colors you like with `hm --theme`. Try a theme, then choose Save to keep it or Cancel to go back. You're in the same Settings screen as `--setup` and `--ai-setup`. Use the sidebar to reach the other settings.
+Press `T` on Home or run `hm --theme` to preview palettes. Choose Save to keep your choice or Cancel to restore the previous palette. The sidebar also opens the other settings.
 
-The available built-in themes are:
+- **Use common theme** follows the shared VibeWare CLI choice. If a shared theme has not been set, HelpMe uses its existing preference.
+- **Set common theme** sets the shared palette to Cyan, Coffee, or Violet and makes HelpMe follow it.
+- **This app** applies a palette only to HelpMe.
+
+## Shared display preferences
+
+Open `Ctrl+K` on Home or at the chat prompt and choose **CLI preferences**. Move with the arrows, press Space to change a value, then press Enter to apply or Esc to discard the draft.
+
+The settings use separate UTF-8 files next to `theme.txt` in `%APPDATA%\VibeWare\CLI` on Windows or `$XDG_CONFIG_HOME/VibeWare/CLI` on Linux. Linux uses `~/.config` when the configuration variable is absent or relative.
+
+| File | Values | Effect in HelpMe |
+| --- | --- | --- |
+| `emoji.txt` | `on`, `off` | Use emoji or plain fallback labels. |
+| `motion.txt` | `on`, `off` | Animate progress or show static status and elapsed time. |
+| `color.txt` | `on`, `off` | Use terminal colors when available. A nonempty `NO_COLOR` disables them. |
+| `density.txt` | `normal`, `compact` | Use Home artwork and side details when space permits, or a compact heading and single list. |
+
+HelpMe reads each file independently at startup. A missing or invalid value keeps the product default. Explicit `--no-animation` and `--no-emoji` switches take priority. Only changed preferences are written.
+
+## Built-in themes
 
 | Theme | Appearance | File |
 | --- | --- | --- |

@@ -41,7 +41,8 @@ public sealed class PreferredNameViewTests
         var input = new List<ConsoleKeyInfo> { Key(ConsoleKey.Enter) };
         input.AddRange(Type(entered));
         input.Add(Key(ConsoleKey.Enter));
-        input.AddRange(Enumerable.Repeat(Key(ConsoleKey.DownArrow), 16));
+        // Save follows the seven personalization fields and eleven section links.
+        input.AddRange(Enumerable.Repeat(Key(ConsoleKey.DownArrow), 7 + 11));
         input.Add(Key(ConsoleKey.Enter));
         var (console, output, keys) = CreateConsole(input);
         var text = new LocalizationService();
@@ -84,7 +85,7 @@ public sealed class PreferredNameViewTests
         var current = "Keep this value";
         var (console, _, keys) = CreateConsole([
             Key(ConsoleKey.Enter), Key(ConsoleKey.Enter),
-            Key(ConsoleKey.DownArrow), Key(ConsoleKey.DownArrow), Key(ConsoleKey.Enter)]);
+            Key(ConsoleKey.DownArrow), Key(ConsoleKey.Enter)]);
         var form = new SettingsPromptForm(console, new LocalizationService(), new ConsoleRenderOptions(true, true));
         var field = new FormField("example", "Setup.Custom", () => current, value => current = value);
 

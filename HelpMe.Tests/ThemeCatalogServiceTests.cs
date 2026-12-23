@@ -73,7 +73,7 @@ public sealed class ThemeCatalogServiceTests
             Assert.Equal(4, theme.Version);
             Assert.False(string.IsNullOrWhiteSpace(theme.Author));
             Assert.False(string.IsNullOrWhiteSpace(theme.Description));
-            Assert.Equal("https://github.com/umbertotechnopreneur/PromptMeUp", theme.Website);
+            Assert.Equal("https://github.com/umbertotechnopreneur/helpMe", theme.Website);
             Assert.Equal(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "themes", theme.Id + ".json")), theme.SourcePath);
         });
     }

@@ -51,12 +51,15 @@ internal static partial class UiTextCatalog
             "←/→ turnos · ↑/↓ desplazar · PgUp/PgDn página · Intro/Esc volver",
             "←/→ lượt · ↑/↓ cuộn · PgUp/PgDn trang · Enter/Esc trở lại"));
         entries.Add("Terminal.NavigationKeys", new(
-            "Ctrl+PgUp/PgDn turns · F2 details", "Ctrl+PgSu/PgGiù turni · F2 dettagli",
-            "Ctrl+PgUp/PgDn tours · F2 détails", "Ctrl+PgUp/PgDn Beiträge · F2 Details",
-            "Ctrl+PgUp/PgDn turnos · F2 detalles", "Ctrl+PgUp/PgDn lượt · F2 chi tiết"));
+            "Ctrl+PgUp/PgDn turns", "Ctrl+PgSu/PgGiù turni",
+            "Ctrl+PgUp/PgDn tours", "Ctrl+PgUp/PgDn Beiträge",
+            "Ctrl+PgUp/PgDn turnos", "Ctrl+PgUp/PgDn lượt"));
         entries.Add("Terminal.DetailsAvailable", new(
-            "F2: open full details", "F2: apri i dettagli completi", "F2 : ouvrir les détails complets",
-            "F2: vollständige Details öffnen", "F2: abrir todos los detalles", "F2: mở toàn bộ chi tiết"));
+            "[F2] Open {0}", "[F2] Apri {0}", "[F2] Ouvrir {0}",
+            "[F2] {0} öffnen", "[F2] Abrir {0}", "[F2] Mở {0}"));
+        entries.Add("Terminal.DetailsWithLines", new(
+            "[F2] {0} · {1} retained lines", "[F2] {0} · {1} righe conservate", "[F2] {0} · {1} lignes conservées",
+            "[F2] {0} · {1} gespeicherte Zeilen", "[F2] {0} · {1} líneas conservadas", "[F2] {0} · {1} dòng còn lại"));
         entries.Add("Terminal.ReviewKeys", new(
             "Enter: continue · Ctrl+PgUp/PgDn: turns · Esc: close",
             "Invio: continua · Ctrl+PgSu/PgGiù: turni · Esc: chiudi",

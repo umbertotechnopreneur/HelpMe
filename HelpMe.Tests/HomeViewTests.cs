@@ -39,6 +39,7 @@ public sealed class HomeViewTests
     [InlineData('5', HomeAction.Skills, false)]
     [InlineData('6', HomeAction.Settings, false)]
     [InlineData('7', HomeAction.Help, false)]
+    [InlineData('8', HomeAction.Catalog, false)]
     [InlineData('0', HomeAction.Exit, false)]
     public async Task NumberSelectsWithoutEnter(char digit, HomeAction expected, bool shift)
     {
@@ -49,19 +50,117 @@ public sealed class HomeViewTests
         Assert.Empty(keys);
     }
 
+    /// <summary>Routes unmodified view shortcuts and the palette without requiring a separate Enter key.</summary>
+    [Theory]
+    [InlineData('a', ConsoleKey.A, false, HomeAction.About)]
+    [InlineData('t', ConsoleKey.T, false, HomeAction.Theme)]
+    [InlineData('/', ConsoleKey.Oem2, false, HomeAction.Catalog)]
+    [InlineData('\u000b', ConsoleKey.K, true, HomeAction.Catalog)]
+    public async Task ViewShortcutsOpenTheExpectedSurface(char value, ConsoleKey key, bool control, HomeAction expected)
+    {
+        var keys = new Queue<ConsoleKeyInfo>([new(value, key, false, false, control)]);
+        Assert.Equal(expected, await CreateView(keys).ChooseAsync(default));
+        Assert.Empty(keys);
+    }
+
+    /// <summary>Verifies the wordmark and actions fit the available rows in narrow and wide layouts.</summary>
+    [Theory]
+    [InlineData(60, 24, false)]
+    [InlineData(80, 24, true)]
+    [InlineData(120, 32, false)]
+    public void HomeBackdropKeepsExitAndShortcutsVisible(int width, int height, bool noEmoji)
+    {
+        var text = new LocalizationService();
+        foreach (var language in SupportedLanguages.Codes)
+        {
+            text.SetLanguage(language);
+            using var output = new StringWriter();
+            var console = AnsiConsole.Create(new AnsiConsoleSettings
+            {
+                Out = new AnsiConsoleOutput(output),
+                Ansi = AnsiSupport.No
+            });
+            console.Profile.Width = width;
+            console.Profile.Height = height;
+            console.Profile.Capabilities.Unicode = true;
+            console.Write(HomeView.CreateBackdrop(text, new ConsoleRenderOptions(true, noEmoji),
+                new FullscreenFrame(width, height, TerminalTheme.Current.Id)));
+            var rendered = output.ToString();
+            Assert.Contains("Umberto Giacobbi", rendered);
+            Assert.Contains(text.Text("Home.Exit"), rendered);
+            Assert.Contains("Ctrl+K", rendered);
+            Assert.Contains("F1", rendered);
+            if (noEmoji) Assert.DoesNotContain("💬", rendered);
+            Assert.InRange(rendered.ReplaceLineEndings("\n").Split('\n').Length, 1, height);
+        }
+    }
+
     /// <summary>Ignores unrelated keys and modified shortcuts rather than entering an unintended workflow.</summary>
     [Fact]
     public async Task InvalidKeysDoNotSelectAndEscapeExits()
     {
         var keys = new Queue<ConsoleKeyInfo>([
             new('x', ConsoleKey.X, false, false, false),
-            new('\r', ConsoleKey.Enter, false, false, false),
             new('2', ConsoleKey.D2, false, false, true),
             new('\u001b', ConsoleKey.Escape, false, false, false)]);
         var view = CreateView(keys);
 
         Assert.Equal(HomeAction.Exit, await view.ChooseAsync(default));
         Assert.Empty(keys);
+    }
+
+    /// <summary>Every user-facing CLI command has a launchable task with translated fields and valid arguments.</summary>
+    [Fact]
+    public void CatalogCoversEveryCliAction()
+    {
+        var text = new LocalizationService();
+        var parser = new CommandLineParser(text);
+        var commands = new HashSet<AppCommand>();
+        foreach (var entry in HomeCommandCatalog.All)
+        {
+            var fields = entry.Fields ?? [];
+            foreach (var language in SupportedLanguages.All)
+            {
+                foreach (var key in fields.Select(field => field.LabelKey).Append(entry.LabelKey).Append(entry.HelpKey))
+                    Assert.True(UiTextCatalog.TryGet(key, language.Code, out _), key);
+            }
+            foreach (var fillOptional in new[] { false, true })
+            {
+                var values = fields.Select(field => field.Optional && !fillOptional ? "" : field.Option == "--resume"
+                    ? "123456781234123412341234567890ab" : "sample with spaces").ToArray();
+                var result = parser.Parse(entry.Bind(values));
+                Assert.True(result.Succeeded, string.Join(' ', entry.Arguments) + " " + result.Error);
+                commands.Add(result.Options!.Command);
+            }
+        }
+        Assert.Equal(Enum.GetValues<AppCommand>().Where(command => command != AppCommand.Main).Order(), commands.Order());
+    }
+
+    /// <summary>Searches by intent in Italian and preserves command-like text as a literal request.</summary>
+    [Fact]
+    public void CatalogMatchesTasksAndKeepsRequestsLiteral()
+    {
+        var text = new LocalizationService();
+        text.SetLanguage("it");
+        Assert.Equal("--costs", HomeCommandCatalog.Find("quanto ho speso", key => text.Text(key), text.Culture)[0].Arguments[0]);
+        Assert.Empty(HomeCommandCatalog.Find("zzxxyy", key => text.Text(key), text.Culture));
+        var script = HomeCommandCatalog.All.Single(entry => entry.Arguments[0] == "--script");
+        var result = new CommandLineParser(text).Parse(script.Bind(["--yes", "input file", "output file"]));
+        Assert.True(result.Succeeded);
+        Assert.False(result.Options!.Yes);
+        Assert.Equal("--yes", result.Options.Query);
+        Assert.Equal("input file", result.Options.InputFile);
+        Assert.Equal("output file", result.Options.OutputFile);
+    }
+
+    /// <summary>Arrow keys move focus and Enter activates the highlighted destination.</summary>
+    [Fact]
+    public async Task ArrowThenEnterOpensHighlightedItem()
+    {
+        var keys = new Queue<ConsoleKeyInfo>([
+            new('\0', ConsoleKey.DownArrow, false, false, false),
+            new('\r', ConsoleKey.Enter, false, false, false)]);
+        Assert.Equal(HomeAction.Script, await CreateView(keys).ChooseAsync(default));
     }
 
     #endregion
@@ -81,8 +180,9 @@ public sealed class HomeViewTests
         var input = TestProxy.Create<IAnsiConsoleInput>((method, _) => method.Name == "ReadKeyAsync"
             ? Task.FromResult<ConsoleKeyInfo?>(keys.Dequeue())
             : throw new InvalidOperationException("Unexpected keyboard operation: " + method.Name));
+        var sessionInput = new EscapeAwareConsoleInput(input, CancellationToken.None);
         var wrapped = TestProxy.Create<IAnsiConsole>((method, args) => method.Name == "get_Input"
-            ? input : method.Invoke(console, args));
+            ? sessionInput : method.Invoke(console, args));
         var text = new LocalizationService();
         var shell = TestProxy.Create<IConsoleShellView>((method, _) => method.Name == "get_Options"
             ? new ConsoleRenderOptions(NoAnimation: true, NoEmoji: true)

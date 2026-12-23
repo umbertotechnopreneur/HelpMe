@@ -19,6 +19,7 @@
 
 using HelpMe.Models;
 using HelpMe.Services;
+using HelpMe.Services.Sqlite;
 using HelpMe.Services.OpenAi;
 
 namespace HelpMe.Tests;
@@ -153,9 +154,9 @@ public sealed class ContextBudgetTests
         Assert.Equal(expected, limits.MaxInputTokens);
     }
 
-    /// <summary>A version-one database gains the default context budget without losing existing preferences or explicit memories.</summary>
+    /// <summary>A version-one database is rejected without changing existing preferences or explicit memories.</summary>
     [Fact]
-    public async Task Database_VersionOneMigration_PreservesSettingsAndNotes()
+    public async Task Database_VersionOne_IsRejectedAndPreservesSettingsAndNotes()
     {
         using var fixture = new RegressionFixture();
         await fixture.Database.InitializeAsync(default);
@@ -172,16 +173,10 @@ public sealed class ContextBudgetTests
             VALUES ($id, 'global', 'Preserve this explicit note.', 1);
             """, ("$id", Guid.NewGuid().ToString("N")));
 
-        await fixture.Database.InitializeAsync(default);
-        await fixture.Database.InitializeAsync(default);
-        var migrated = await fixture.Database.LoadSettingsAsync(default);
-
-        Assert.Equal(16_000, migrated.ContextTokenBudget);
-        Assert.Equal("fr", migrated.Language);
-        Assert.Equal(9, migrated.MaxConversationTurns);
-        Assert.Equal("Prefer concise answers.", migrated.CustomInstruction);
+        await Assert.ThrowsAsync<UnsupportedDatabaseSchemaException>(() => fixture.Database.InitializeAsync(default));
+        Assert.Equal("fr", await fixture.ScalarAsync("SELECT language FROM app_settings;"));
         Assert.Equal("Preserve this explicit note.", await fixture.ScalarAsync("SELECT body FROM persistent_memories;"));
-        Assert.Equal(9L, await fixture.ScalarAsync("PRAGMA user_version;"));
+        Assert.Equal(1L, await fixture.ScalarAsync("PRAGMA user_version;"));
     }
 
     /// <summary>Valid budgets round-trip through settings while invalid values leave the saved budget unchanged.</summary>

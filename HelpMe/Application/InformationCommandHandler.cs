@@ -25,7 +25,6 @@ namespace HelpMe.Application;
 
 /// <summary>Renders local help, version, status, and cost information.</summary>
 internal sealed class InformationCommandHandler(
-    LennaWorkflow lenna,
     AboutWorkflow about,
     HelpWorkflow help,
     IStatusView statusView,
@@ -46,17 +45,12 @@ internal sealed class InformationCommandHandler(
     {
         switch (options.Command)
         {
-            case AppCommand.Lenna:
-                return lenna.Run(options, cancellationToken);
             case AppCommand.About:
                 return about.Run(options, cancellationToken);
             case AppCommand.Help:
                 return help.Run(options, cancellationToken);
             case AppCommand.Version:
-                shell.RenderVersion(
-                    BuildInformationReader.Read(),
-                    Environment.Version.ToString(),
-                    System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier);
+                shell.RenderVersion(BuildInformationReader.Read());
                 return 0;
             case AppCommand.Status:
                 await RunStatusAsync(settings, promptCount, cancellationToken).ConfigureAwait(false);

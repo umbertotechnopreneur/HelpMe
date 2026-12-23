@@ -25,7 +25,7 @@ using Spectre.Console.Rendering;
 
 namespace HelpMe.Views;
 
-/// <summary>Edits setup preferences in a temporary fullscreen form while preserving the main terminal buffer.</summary>
+/// <summary>Edits settings in a modal over Home while preserving the main terminal buffer.</summary>
 public sealed class FullscreenSetupView : ISetupView
 {
 
@@ -77,12 +77,15 @@ public sealed class FullscreenSetupView : ISetupView
         var originalTheme = TerminalTheme.Current;
         var draft = new SetupDraft(state.Settings, state.FeatureOverview)
         {
-            TestConnection = !state.Settings.SetupCompleted
+            TestConnection = !state.Settings.SetupCompleted,
+            ThemePreferences = state.ThemePreferences
         };
 
         try
         {
-            TerminalTheme.Apply(_themes.Resolve(draft.Settings.Theme));
+            TerminalTheme.Apply(_themes.Resolve(draft.ThemePreferences?.Resolve(draft.Settings.Theme) ?? draft.Settings.Theme));
+            if (state.ThemeFromHome) return CollectHomeTheme(draft);
+
             var pages = CreateSetupPages(draft, state);
             var initialTitleKey = state.InitialSection switch
             {
@@ -120,7 +123,8 @@ public sealed class FullscreenSetupView : ISetupView
             {
                 Features = draft.FeatureChanges(),
                 KeepOpen = true,
-                SelectedSection = SelectedSection(pages[selectedPage])
+                SelectedSection = SelectedSection(pages[selectedPage]),
+                ThemeChange = draft.ThemeChange
             };
         }
         finally
@@ -134,20 +138,92 @@ public sealed class FullscreenSetupView : ISetupView
 
     #region Implementation
 
-    /// <summary>Collects a validated settings draft and records the section that initiated its explicit save.</summary>
-    private (bool Saved, int SelectedPage) CollectPages(IReadOnlyList<FormPage> pages, int initialPage, SetupDraft draft)
+    /// <summary>Previews scoped theme changes without editing other settings.</summary>
+    private SetupSubmission? CollectHomeTheme(SetupDraft draft)
     {
+        var preferences = draft.ThemePreferences ?? throw new InvalidOperationException("Theme preferences are unavailable.");
+        var scope = preferences.Local is null ? CliThemeScope.Inherit : CliThemeScope.Local;
+        var local = preferences.Local ?? TerminalTheme.Current.Id;
+        var common = preferences.Common ?? (CliThemePreferences.CommonThemes.Contains(local) ? local : "cyan");
+
+        /// <summary>Applies the draft palette to the preview and leaves persistence to the setup workflow.</summary>
+        void Preview()
+        {
+            draft.ThemeChange = scope switch
+            {
+                CliThemeScope.Local => new(scope, local),
+                CliThemeScope.Common => new(scope, common),
+                _ => new(scope)
+            };
+            var palette = draft.ThemeChange.Id ?? preferences.Common ?? draft.Settings.Theme;
+            TerminalTheme.Apply(_themes.Resolve(palette));
+        }
+
+        var page = new FormPage("Theme.Title",
+        [
+            new("theme-scope", "Theme.Preference.Scope", () => scope.ToString(), value =>
+            {
+                scope = Enum.Parse<CliThemeScope>(value);
+                Preview();
+            })
+            {
+                Choices = () =>
+                [
+                    new(nameof(CliThemeScope.Inherit), _text.Text("Theme.Preference.ScopeInherit")),
+                    new(nameof(CliThemeScope.Local), _text.Text("Theme.Preference.ScopeApp")),
+                    new(nameof(CliThemeScope.Common), _text.Text("Theme.Preference.ScopeCommon"))
+                ],
+                HelpKey = "Theme.Preference.Controls"
+            },
+            new("theme-palette", "Theme.Preference.Palette", () => scope == CliThemeScope.Common ? common : local, value =>
+            {
+                if (scope == CliThemeScope.Common) common = value;
+                else local = value;
+                Preview();
+            })
+            {
+                IsVisible = () => scope != CliThemeScope.Inherit,
+                Choices = () => _themes.Themes
+                    .Where(theme => scope != CliThemeScope.Common || CliThemePreferences.CommonThemes.Contains(theme.Id))
+                    .Select(theme => new FormChoice(theme.Id, ThemeName(theme))).ToArray(),
+                HelpKey = "Theme.Preference.Controls"
+            }
+        ])
+        {
+            HelpKey = "Theme.Preference.Controls",
+            Overview = () => new Rows(
+                new Text(_text.Text("Theme.Preference.Preview", ThemeName(TerminalTheme.Current)),
+                    Style.Parse("bold " + TerminalTheme.Accent)),
+                CreateThemeOverview(draft, showDetails: false))
+        };
+
+        var (saved, _) = CollectPages([page], 0, draft, homeTheme: true);
+        return saved ? new SetupSubmission(draft.Settings, null, null, false) { ThemeChange = draft.ThemeChange } : null;
+    }
+
+    /// <summary>Collects a validated settings draft and records the section that initiated its explicit save.</summary>
+    private (bool Saved, int SelectedPage) CollectPages(IReadOnlyList<FormPage> pages, int initialPage, SetupDraft draft,
+        bool homeTheme = false)
+    {
+        var title = homeTheme ? "Theme.Title" : "Settings.Title";
         if (FullscreenForm.CanUse(_console))
         {
-            var form = new FullscreenForm(_console, _text, _shell.Options);
-            var saved = form.Run("Settings.Title", pages, () => ValidatePages(pages) ?? ValidateFeatures(draft), initialPage);
+            var overlay = new TerminalOverlayPainter(_console,
+                frame => HomeView.CreateBackdrop(_text, _shell.Options, frame,
+                    homeTheme ? TerminalSession.For(_console).HomeFocus : HomeAction.Settings),
+                maxWidth: homeTheme ? 76 : 112, maxHeight: homeTheme ? 23 : 34,
+                topInset: frame => homeTheme ? FullscreenHeader.Height : HomeView.BrandHeight(frame, _shell.Options.Compact),
+                bottomInset: frame => !homeTheme && frame.Height >= 34 ? FullscreenFooter.Height() : 2,
+                backdropVersion: () => _text.Language, widthPercent: 85);
+            var form = new FullscreenForm(_console, _text, _shell.Options, overlay);
+            var saved = form.Run(title, pages, () => ValidatePages(pages) ?? ValidateFeatures(draft), initialPage);
 
             return (saved, form.SelectedPageIndex);
         }
 
         _shell.RenderNotice(_text.Text("Form.Unavailable"));
         var promptForm = new SettingsPromptForm(_console, _text, _shell.Options);
-        var savedDraft = promptForm.Run(pages, initialPage, () => ValidatePages(pages) ?? ValidateFeatures(draft));
+        var savedDraft = promptForm.Run(pages, initialPage, () => ValidatePages(pages) ?? ValidateFeatures(draft), title);
 
         return (savedDraft, promptForm.SelectedPageIndex);
     }
@@ -163,7 +239,8 @@ public sealed class FullscreenSetupView : ISetupView
     /// <summary>Groups every preference into stable sidebar sections that share one local draft.</summary>
     private IReadOnlyList<FormPage> CreateSetupPages(SetupDraft draft, SetupViewState state)
     {
-        IReadOnlyList<PersistentMemory> savedMemories = state.SavedMemories;
+        var costs = new Lazy<CostOverview?>(() => state.LoadCosts?.Invoke());
+        var savedMemories = new Lazy<IReadOnlyList<PersistentMemory>>(() => state.LoadSavedMemories?.Invoke() ?? []);
         var showThemeDetails = false;
         var ai = new List<FormField>
         {
@@ -172,11 +249,7 @@ public sealed class FullscreenSetupView : ISetupView
         };
 
         ai.AddRange(CreateModelFields(draft));
-        ai.Add(Toggle("Direct.RequireConfirmation", () => !draft.Settings.DirectModeEnabled,
-            value => draft.Settings = draft.Settings with { DirectModeEnabled = !value }) with
-        { HelpKey = "Direct.RequireConfirmationHelp" });
-        ai.Add(Toggle("Setup.CommandReview", () => draft.Settings.ReviewCommandsWithAi,
-            value => draft.Settings = draft.Settings with { ReviewCommandsWithAi = value }));
+
         ai.Add(Toggle("Setup.PromptCaching", () => draft.Settings.PromptCachingEnabled,
             value => draft.Settings = draft.Settings with { PromptCachingEnabled = value }));
         ai.Add(Toggle("Settings.SessionSummary", () => draft.Settings.ShowSessionSummaryDuringWork,
@@ -201,8 +274,7 @@ public sealed class FullscreenSetupView : ISetupView
             new("Settings.Ai", ai)
             {
                 HelpKey = "Settings.AiHelp",
-                Overview = () => ModelPricingTable.Create(_text, _shell.Options, state.Costs?.Prices ?? [],
-                    draft.Settings.Model, selectableModelsOnly: true)
+                Overview = () => CreateAiOverview(draft, costs.Value)
             },
             new("Settings.Credentials",
             [
@@ -226,13 +298,17 @@ public sealed class FullscreenSetupView : ISetupView
                 new("command-shell", "Shell.Setting", () => CommandShellResolver.ToStorageValue(draft.Settings.PreferredCommandShell),
                     value => draft.Settings = draft.Settings with { PreferredCommandShell = CommandShellResolver.Parse(value) })
                 {
-                    Choices = () => (OperatingSystem.IsWindows()
-                            ? new[] { CommandShell.Auto, CommandShell.PowerShell }
-                            : new[] { CommandShell.Auto, CommandShell.PowerShell, CommandShell.Bash })
+                    Choices = () => CommandShellResolver.Choices
                         .Select(shell => new FormChoice(CommandShellResolver.ToStorageValue(shell), _text.Text("Shell." + shell)))
                         .ToArray(),
                     HelpKey = "Shell.SettingHelp"
                 },
+                Toggle("Direct.RequireConfirmation", () => !draft.Settings.DirectModeEnabled,
+                    value => draft.Settings = draft.Settings with { DirectModeEnabled = !value }) with
+                { HelpKey = "Direct.RequireConfirmationHelp" },
+                Toggle("Setup.CommandReview", () => draft.Settings.ReviewCommandsWithAi,
+                    value => draft.Settings = draft.Settings with { ReviewCommandsWithAi = value }) with
+                { HelpKey = "Settings.CommandReviewHelp" },
                 new("script-language", "Setup.ScriptLanguage", () => _scriptLanguages.Get(draft.Settings.ScriptLanguage).StorageValue,
                     value => draft.Settings = draft.Settings with { ScriptLanguage = ScriptLanguageCatalog.ParseStorageValue(value) })
                 {
@@ -242,7 +318,8 @@ public sealed class FullscreenSetupView : ISetupView
                     HelpKey = "Setup.ScriptLanguageHelp"
                 },
                 Integer("Setup.CommandTimeout", () => draft.Settings.CommandTimeoutSeconds,
-                    value => draft.Settings = draft.Settings with { CommandTimeoutSeconds = value }, 5, 300),
+                    value => draft.Settings = draft.Settings with { CommandTimeoutSeconds = value }, 5, 300)
+                    with { Help = () => _text.Text("Setup.CommandTimeoutHelp", 5, 300) },
                 Integer("Setup.MaxCommandOutput", () => draft.Settings.MaxCommandOutputCharacters,
                     value => draft.Settings = draft.Settings with { MaxCommandOutputCharacters = value }, 1_000, 32_768)
             ]) { HelpKey = "Settings.CommandsHelp" },
@@ -257,6 +334,14 @@ public sealed class FullscreenSetupView : ISetupView
                     MaxLength = PreferredNamePolicy.MaximumLength,
                     DefaultToCurrentValue = false
                 },
+                new("assistant-name", "Settings.AssistantName", () => draft.Settings.AssistantName,
+                    value => draft.Settings = draft.Settings with { AssistantName = AssistantNamePolicy.Normalize(value, _redactor) })
+                {
+                    Validate = ValidateAssistantName,
+                    GroupKey = "Settings.ProfileGroup",
+                    HelpKey = "Settings.AssistantNameHelp",
+                    MaxLength = PreferredNamePolicy.MaximumLength
+                },
                 new("custom-instruction", "Settings.PersonalInstructions", () => draft.Settings.CustomInstruction,
                     value => draft.Settings = draft.Settings with { CustomInstruction = _protection.Protect(value).SanitizedText })
                 {
@@ -267,12 +352,15 @@ public sealed class FullscreenSetupView : ISetupView
                 Toggle("Settings.ShareLocation", () => draft.Settings.IncludeWindowsLocation,
                     value => draft.Settings = draft.Settings with { IncludeWindowsLocation = value })
                     with { GroupKey = "Settings.ProfileGroup", HelpKey = "Setup.Location" },
-                new("theme", "Settings.Theme", () => draft.Settings.Theme, value => SetTheme(draft, value))
+                new("theme", "Settings.Theme", () => ThemeChoice(draft), value => SetTheme(draft, value))
                 {
                     GroupKey = "Settings.AppearanceGroup",
-                    Choices = () => _themes.Themes.Select(theme => new FormChoice(theme.Id, ThemeName(theme))).ToArray(),
-                    HelpKey = "Theme.Preview"
+                    Choices = () => ThemeChoices(draft),
+                    HelpKey = draft.ThemePreferences is null ? "Theme.Preview" : "Theme.Preference.Controls"
                 },
+                Toggle("Settings.NerdFont", () => draft.Settings.UseNerdFontIcons,
+                    value => draft.Settings = draft.Settings with { UseNerdFontIcons = value })
+                    with { GroupKey = "Settings.AppearanceGroup", HelpKey = "Settings.NerdFontHelp" },
                 new("theme-details", "Settings.ThemeDetails", () => showThemeDetails ? "shown" : "hidden",
                     value => showThemeDetails = value == "shown")
                 {
@@ -296,10 +384,10 @@ public sealed class FullscreenSetupView : ISetupView
                 Open = () =>
                 {
                     OpenSavedMenu(state.OpenMemories ?? throw new InvalidOperationException("Memory navigation must be configured."));
-                    savedMemories = state.RefreshSavedMemories?.Invoke() ?? savedMemories;
+                    savedMemories = new Lazy<IReadOnlyList<PersistentMemory>>(() => state.LoadSavedMemories?.Invoke() ?? []);
                 },
                 HelpKey = "MemoryManager.OpenHint",
-                Overview = () => CreateSavedMemoriesOverview(savedMemories)
+                Overview = () => CreateSavedMemoriesOverview(savedMemories.Value)
             },
             new("Settings.Privacy", [])
             {
@@ -393,9 +481,9 @@ public sealed class FullscreenSetupView : ISetupView
         }).ToArray();
     }
 
-    /// <summary>Introduces first-run setup with shared product details, then shows draft status and cached usage after setup.</summary>
+    /// <summary>Shows first-run product details or the current draft status without loading optional sections.</summary>
     /// <param name="draft">The settings currently being edited.</param>
-    /// <param name="state">The saved installation state and cached usage.</param>
+    /// <param name="state">The saved installation state.</param>
     private IRenderable CreateGeneralOverview(SetupDraft draft, SetupViewState state)
     {
         if (!state.Settings.SetupCompleted)
@@ -403,8 +491,6 @@ public sealed class FullscreenSetupView : ISetupView
             return _about.CreateContent(renderInstallationCard: true);
         }
 
-        var costs = state.Costs;
-        var unavailable = _text.Text("Costs.Unavailable");
         var status = new Grid().AddColumn(new GridColumn().RightAligned()).AddColumn();
 
         AddOverviewMetric(status, "Status.Setup", _text.Text(state.Settings.SetupCompleted ? "Status.Completed" : "Status.Required"));
@@ -412,6 +498,15 @@ public sealed class FullscreenSetupView : ISetupView
         AddOverviewMetric(status, "Status.Model", draft.Settings.Model);
         AddOverviewMetric(status, "Status.ApiKey", _text.Text(HasApiKey(draft, state) ? "Status.Ready" : "Status.Missing"));
         AddOverviewMetric(status, "Status.AdminKey", _text.Text(state.AdminKeyConfigured || draft.AdminKey is not null ? "Status.Ready" : "Status.Missing"));
+        return new VibeWareBrand(_console, new Rows(
+            new Text(TerminalTheme.IconPrefix(_shell.Options, "🪞", "=") + _text.Text("Settings.DraftStatus"), Style.Parse("bold " + TerminalTheme.Accent)),
+            status, TrialNotice.Create(_console, _text, detailed: true)));
+    }
+
+    /// <summary>Shows cached costs and model prices together on the AI page.</summary>
+    private IRenderable CreateAiOverview(SetupDraft draft, CostOverview? costs)
+    {
+        var unavailable = _text.Text("Costs.Unavailable");
         var usage = new Grid().AddColumn(new GridColumn().RightAligned()).AddColumn();
 
         AddOverviewMetric(usage, "Costs.TodayEstimate", costs is null ? unavailable : $"${costs.EstimatedCostTodayUsd.ToString("0.########", _text.Culture)}");
@@ -421,11 +516,11 @@ public sealed class FullscreenSetupView : ISetupView
         AddOverviewMetric(usage, "Costs.Tokens", costs?.TotalTokensToday.ToString("N0", _text.Culture) ?? unavailable);
         AddOverviewMetric(usage, "Costs.LastSync", costs?.LastPricingSync?.ToLocalTime().ToString("g", _text.Culture) ?? unavailable);
 
-        return new VibeWareBrand(_console, new Rows(
-            new Text(TerminalTheme.IconPrefix(_shell.Options, "🪞", "=") + _text.Text("Settings.DraftStatus"), Style.Parse("bold " + TerminalTheme.Accent)),
-            status, new Text(" "),
+        return new Rows(
+            ModelPricingTable.Create(_text, _shell.Options, costs?.Prices ?? [], draft.Settings.Model, selectableModelsOnly: true),
+            new Text(" "),
             new Text(TerminalTheme.IconPrefix(_shell.Options, "📊", "=") + _text.Text("Main.Costs"), Style.Parse("bold " + TerminalTheme.Accent)),
-            usage, TrialNotice.Create(_console, _text, detailed: true)));
+            usage);
     }
 
     /// <summary>Builds ordinary skill preference fields from the inspected snapshot without reading files.</summary>
@@ -654,7 +749,7 @@ public sealed class FullscreenSetupView : ISetupView
 
         if (showDetails)
         {
-            var theme = _themes.Resolve(draft.Settings.Theme);
+            var theme = TerminalTheme.Current;
 
             rows.Add(new ThemeSeparator(_text.Text("Settings.ThemeDetails")));
             AddThemeMetadata(rows, "Theme.Metadata.Author", theme.Author);
@@ -663,6 +758,8 @@ public sealed class FullscreenSetupView : ISetupView
             AddThemeMetadata(rows, "Theme.Metadata.Path", theme.SourcePath);
             rows.Add(new ThemeSeparator(_text.Text("Settings.ThemePreview")));
         }
+        if (draft.ThemePreferences?.Issue is { } issue)
+            rows.Add(new Text(_text.Text("Theme.Preference.Invalid", issue), Style.Parse(TerminalTheme.Warning)));
 
         foreach (var (key, color) in new[] { ("Success", TerminalTheme.Success), ("Warning", TerminalTheme.Warning), ("Error", TerminalTheme.Error) })
         {
@@ -809,6 +906,20 @@ public sealed class FullscreenSetupView : ISetupView
         }
     }
 
+    /// <summary>Requires a valid display name without exposing rejected input in errors.</summary>
+    private string? ValidateAssistantName(string value)
+    {
+        try
+        {
+            _ = AssistantNamePolicy.Normalize(value, _redactor);
+            return null;
+        }
+        catch (ArgumentException)
+        {
+            return _text.Text("Settings.AssistantNameInvalid");
+        }
+    }
+
     /// <summary>Rejects recognizable secrets, oversized preambles, and instruction override attempts before saving.</summary>
     private string? ValidatePreamble(string value)
     {
@@ -860,10 +971,54 @@ public sealed class FullscreenSetupView : ISetupView
     /// <summary>Applies a preview palette immediately while retaining its identifier in the unpersisted draft.</summary>
     private void SetTheme(SetupDraft draft, string value)
     {
-        var theme = _themes.Resolve(value);
+        if (draft.ThemePreferences is not { } preferences)
+        {
+            var theme = _themes.Resolve(value);
+            TerminalTheme.Apply(theme);
+            draft.Settings = draft.Settings with { Theme = theme.Id };
+            return;
+        }
 
-        TerminalTheme.Apply(theme);
-        draft.Settings = draft.Settings with { Theme = theme.Id };
+        var parts = value.Split(':', 2);
+        var change = parts[0] switch
+        {
+            "inherit" => new CliThemeChange(CliThemeScope.Inherit),
+            "local" => new CliThemeChange(CliThemeScope.Local, parts[1]),
+            "common" => new CliThemeChange(CliThemeScope.Common, parts[1]),
+            _ => throw new ArgumentOutOfRangeException(nameof(value))
+        };
+        TerminalTheme.Apply(_themes.Resolve(change.Id ?? preferences.Common ?? draft.Settings.Theme));
+        draft.ThemeChange = change;
+    }
+
+    /// <summary>Describes the current preference or draft value in the theme picker.</summary>
+    private static string ThemeChoice(SetupDraft draft) => draft.ThemeChange switch
+    {
+        { Scope: CliThemeScope.Inherit } => "inherit",
+        { Scope: CliThemeScope.Common } change => "common:" + change.Id,
+        { Scope: CliThemeScope.Local } change => "local:" + change.Id,
+        _ => draft.ThemePreferences switch
+        {
+            null => draft.Settings.Theme,
+            { Local: { } local } => "local:" + local,
+            _ => "inherit"
+        }
+    };
+
+    /// <summary>Offers the inherited choice plus supported shared and app-only palettes.</summary>
+    private IReadOnlyList<FormChoice> ThemeChoices(SetupDraft draft)
+    {
+        if (draft.ThemePreferences is not { } preferences)
+            return _themes.Themes.Select(theme => new FormChoice(theme.Id, ThemeName(theme))).ToArray();
+
+        var inherited = ThemeName(_themes.Resolve(preferences.Common ?? draft.Settings.Theme));
+        var inheritKey = preferences.Common is null ? "Theme.Preference.Fallback" : "Theme.Preference.Inherit";
+        var choices = new List<FormChoice> { new("inherit", _text.Text(inheritKey, inherited)) };
+        choices.AddRange(_themes.Themes.Where(theme => CliThemePreferences.CommonThemes.Contains(theme.Id))
+            .Select(theme => new FormChoice("common:" + theme.Id, _text.Text("Theme.Preference.Common", ThemeName(theme)))));
+        choices.AddRange(_themes.Themes.Select(theme =>
+            new FormChoice("local:" + theme.Id, _text.Text("Theme.Preference.App", ThemeName(theme)))));
+        return choices;
     }
 
     /// <summary>Keeps reasoning valid when moving to a model with a different supported effort set.</summary>
@@ -944,6 +1099,10 @@ public sealed class FullscreenSetupView : ISetupView
         #region Properties
 
         public AppSettings Settings { get; set; }
+
+        public CliThemeState? ThemePreferences { get; init; }
+
+        public CliThemeChange? ThemeChange { get; set; }
 
         public SettingsFeatureOverview? FeatureOverview { get; }
 

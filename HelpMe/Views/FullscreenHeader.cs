@@ -18,20 +18,21 @@
 
 
 using System.Globalization;
+using HelpMe.Services;
 using Spectre.Console;
 using Spectre.Console.Rendering;
 
 namespace HelpMe.Views;
 
-/// <summary>Gives fullscreen views one open product header with optional project metadata.</summary>
+/// <summary>Aligns the terminal mark, current screen, and project metadata across fullscreen views.</summary>
 internal static class FullscreenHeader
 {
 
     #region Fields
 
     internal const int Height = 3;
-    private const string RepositoryUrl = "https://github.com/umbertotechnopreneur/PromptMeUp";
-    private static readonly string Version = typeof(FullscreenHeader).Assembly.GetName().Version?.ToString(3)
+    private const string RepositoryUrl = ProjectLinks.Repository;
+    internal static readonly string Version = typeof(FullscreenHeader).Assembly.GetName().Version?.ToString(3)
         ?? throw new InvalidOperationException("The application version is missing.");
 
     #endregion
@@ -39,13 +40,14 @@ internal static class FullscreenHeader
     #region Methods
 
     /// <summary>Places a product row above a single full-width divider and a blank line.</summary>
-    internal static IRenderable Create(string title, ConsoleRenderOptions options, bool showRepository = false)
+    internal static IRenderable Create(string title, ConsoleRenderOptions options, bool showRepository = false,
+        Func<int, bool, string?>? rightStatus = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ArgumentNullException.ThrowIfNull(options);
 
         return new Rows(
-            new Padder(new HeaderLine(title, options, showRepository), new Padding(2, 0, 2, 0)),
+            new Padder(new HeaderLine(title, options, showRepository, rightStatus), new Padding(2, 0, 2, 0)),
             new ThemeSeparator(),
             new Text(" "));
     }
@@ -55,7 +57,8 @@ internal static class FullscreenHeader
     #region Types
 
     /// <summary>Keeps release metadata at the right edge while allowing the view title to shrink.</summary>
-    private sealed class HeaderLine(string title, ConsoleRenderOptions renderOptions, bool showRepository) : IRenderable
+    private sealed class HeaderLine(string title, ConsoleRenderOptions renderOptions, bool showRepository,
+        Func<int, bool, string?>? rightStatus) : IRenderable
     {
 
         #region Methods
@@ -79,22 +82,38 @@ internal static class FullscreenHeader
                 yield break;
             }
 
-            var brand = width >= 70 ? "hm / HelpMe" : "hm";
-            var icon = renderOptions.NoEmoji ? string.Empty : TerminalTheme.IconPrefix(renderOptions, "💻", "hm");
-            var left = Fit($"{icon}{brand}  {title}", width - metadataWidth - 2, options.Capabilities.Unicode);
-
-            if (left.StartsWith(icon + "hm", StringComparison.Ordinal))
+            var unicode = options.Capabilities.Unicode;
+            var mark = unicode && !renderOptions.NoEmoji ? "›_ " : ">_ ";
+            var brand = width >= 44 ? mark + "HelpMe" : "hm";
+            var separator = unicode ? "  │  " : "  |  ";
+            var leftWidth = new Segment(brand + separator).CellCount();
+            var titleWidth = TerminalText.Width(title);
+            var status = rightStatus?.Invoke(width - leftWidth - titleWidth - 2, unicode);
+            if (status is not null)
             {
-                yield return new Segment(icon, Style.Parse(TerminalTheme.Accent));
-                yield return new Segment("hm", Style.Parse(TerminalTheme.Primary));
-                yield return new Segment(left[(icon.Length + 2)..], Style.Parse(TerminalTheme.Primary));
-            }
-            else
-            {
-                yield return new Segment(left, Style.Parse(TerminalTheme.Primary));
+                yield return new Segment(brand, Style.Parse("bold " + TerminalTheme.Accent));
+                yield return new Segment(separator, Style.Parse(TerminalTheme.Divider));
+                yield return new Segment(title, Style.Parse("bold " + TerminalTheme.Primary));
+                var statusWidth = TerminalText.Width(Markup.Remove(status));
+                yield return new Segment(new string(' ', width - leftWidth - titleWidth - statusWidth));
+                foreach (var segment in ((IRenderable)new Markup(status)).Render(options, statusWidth))
+                    yield return segment;
+                yield break;
             }
 
-            yield return new Segment(new string(' ', width - metadataWidth - new Segment(left).CellCount()));
+            var room = width - leftWidth - metadataWidth - 2;
+            if (room < 1)
+            {
+                separator = " ";
+                leftWidth = new Segment(brand + separator).CellCount();
+                room = width - leftWidth - metadataWidth - 1;
+            }
+
+            var screen = Fit(title, room, unicode);
+            yield return new Segment(brand, Style.Parse("bold " + TerminalTheme.Accent));
+            yield return new Segment(separator, Style.Parse(TerminalTheme.Divider));
+            yield return new Segment(screen, Style.Parse("bold " + TerminalTheme.Primary));
+            yield return new Segment(new string(' ', width - metadataWidth - leftWidth - new Segment(screen).CellCount()));
             yield return new Segment($"v{Version}", Style.Parse(TerminalTheme.Muted));
 
             if (project is not null)

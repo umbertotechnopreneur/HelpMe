@@ -31,7 +31,7 @@ public sealed class GlobalMemoryViewTests
 
     #region Methods
 
-    /// <summary>The fullscreen shortcut range follows the visible entries instead of leaking a format placeholder.</summary>
+    /// <summary>The fullscreen footer shows the compact navigation help without leaking a format placeholder.</summary>
     [Fact]
     public void FullscreenFooter_UsesTheMemoryEntryCount()
     {
@@ -45,8 +45,9 @@ public sealed class GlobalMemoryViewTests
         typeof(MemoryManagerView).GetMethod("PaintScreen", BindingFlags.Instance | BindingFlags.NonPublic)!
             .Invoke(view, [memories, MemoryProposalWorkspace.Disabled, entries, null, false]);
 
-        Assert.Contains("1–3:", harness.Output.ToString(), StringComparison.Ordinal);
-        Assert.DoesNotContain("{0}", harness.Output.ToString(), StringComparison.Ordinal);
+        var rendered = System.Text.RegularExpressions.Regex.Replace(harness.Output.ToString(), "\\x1B\\[[0-9;]*[A-Za-z]", "");
+        Assert.Contains(harness.Text.Text("Form.SectionsFooterCompact"), rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("{0}", rendered, StringComparison.Ordinal);
     }
 
     /// <summary>The unified workspace creates one global saved note directly from its central editor.</summary>

@@ -17,7 +17,7 @@ param(
     [ValidateSet('x64', 'arm64')][string]$Architecture,
     [string]$Version,
     [string]$CertificateThumbprint,
-    [ValidateSet('Debug', 'Store')][string]$Channel,
+    [ValidateSet('Debug', 'Store', 'Private')][string]$Channel,
     [switch]$Unsigned,
     [string]$SdkBinDirectory,
     [uri]$TimestampServer,
@@ -59,7 +59,7 @@ Linux
   Package version comes from HelpMe.csproj. Packaging does not install or publish.
 
 Windows
-  msix -PublishDirectory <path> -Architecture x64|arm64 -Channel Debug|Store
+  msix -PublishDirectory <path> -Architecture x64|arm64 -Channel Debug|Store|Private
        [-Version <four-part-version>] [-Unsigned] [-CertificateThumbprint <thumbprint>]
   install-debug-msix -Version <four-part-version> [-Architecture x64|arm64]
   store-msix [-Version <three-part-version>]

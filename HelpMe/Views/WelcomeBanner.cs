@@ -28,28 +28,26 @@ internal sealed class WelcomeBanner(bool compact = false) : IRenderable
 
     #region Fields
 
+    private const string Wordmark = "HELP ME";
+    internal const int WordmarkWidth = 41;
+    internal const int ArtworkHeight = 4;
     private static readonly IReadOnlyDictionary<char, string[]> Glyphs = new Dictionary<char, string[]>
     {
-        ['H'] = ["#   #", "#   #", "#   #", "#####", "#   #", "#   #", "#   #"],
-        ['L'] = ["#    ", "#    ", "#    ", "#    ", "#    ", "#    ", "#####"],
-        ['P'] = ["#### ", "#   #", "#   #", "#### ", "#    ", "#    ", "#    "],
-        ['R'] = ["#### ", "#   #", "#   #", "#### ", "# #  ", "#  # ", "#   #"],
-        ['O'] = [" ### ", "#   #", "#   #", "#   #", "#   #", "#   #", " ### "],
-        ['M'] = ["#   #", "## ##", "# # #", "# # #", "#   #", "#   #", "#   #"],
-        ['T'] = ["#####", "  #  ", "  #  ", "  #  ", "  #  ", "  #  ", "  #  "],
-        ['E'] = ["#####", "#    ", "#    ", "#### ", "#    ", "#    ", "#####"],
-        ['U'] = ["#   #", "#   #", "#   #", "#   #", "#   #", "#   #", " ### "]
+        ['H'] = ["11011", "11011", "11011", "11111", "11011", "11011", "11011"],
+        ['E'] = ["11111", "11000", "11000", "11110", "11000", "11000", "11111"],
+        ['L'] = ["11000", "11000", "11000", "11000", "11000", "11000", "11111"],
+        ['P'] = ["11110", "11011", "11011", "11110", "11000", "11000", "11000"],
+        ['M'] = ["10001", "11011", "11111", "10101", "10001", "10001", "10001"]
     };
-
     #endregion
 
     #region Methods
 
     /// <summary>Adds the shared wordmark to a scrolling surface with one blank row on either side.</summary>
-    internal static void Render(IAnsiConsole console)
+    internal static void Render(IAnsiConsole console, bool compact)
     {
         console.WriteLine();
-        console.Write(new WelcomeBanner());
+        console.Write(new WelcomeBanner(compact));
         console.WriteLine();
     }
 
@@ -68,29 +66,37 @@ internal sealed class WelcomeBanner(bool compact = false) : IRenderable
     /// <summary>Keeps the product name readable when the full wordmark cannot fit.</summary>
     private IRenderable CreateContent(RenderOptions options, int maxWidth)
     {
-        const string word = "HELPME";
-
-        if (compact || maxWidth < word.Length * 6 - 1)
+        if (compact || maxWidth < WordmarkWidth)
         {
-            return new Text("HelpMe", Style.Parse("bold " + TerminalTheme.Accent));
+            return new Text(options.Capabilities.Unicode ? "›_ HelpMe" : ">_ HelpMe", Style.Parse("bold " + TerminalTheme.Accent));
         }
 
-        string[] colors = [TerminalTheme.Primary, TerminalTheme.Primary, TerminalTheme.Accent,
-            TerminalTheme.Accent, TerminalTheme.Info, TerminalTheme.Info, TerminalTheme.AccentSecondary];
+        var colors = ThemeSeparator.GradientColors(WordmarkWidth);
         var rows = new List<IRenderable>();
-
-        for (var row = 0; row < 7; row++)
+        for (var row = 0; row < ArtworkHeight; row++)
         {
-            var line = string.Join(' ', word.Select(letter => Glyphs[letter][row]));
-
-            if (options.Capabilities.Unicode)
+            var line = new Paragraph();
+            for (var letter = 0; letter < Wordmark.Length; letter++)
             {
-                line = line.Replace('#', '█');
+                if (letter > 0) line.Append(" ");
+                if (!Glyphs.TryGetValue(Wordmark[letter], out var glyph))
+                {
+                    line.Append("     ");
+                    continue;
+                }
+
+                for (var column = 0; column < 5; column++)
+                {
+                    var top = glyph[row * 2][column] == '1';
+                    var bottom = row * 2 + 1 < glyph.Length && glyph[row * 2 + 1][column] == '1';
+                    var block = !top && !bottom ? " " : !options.Capabilities.Unicode ? "#"
+                        : top && bottom ? "█" : top ? "▀" : "▄";
+                    line.Append(block, new Style(colors[letter * 6 + column]));
+                }
             }
 
-            rows.Add(new Text(line, Style.Parse("bold " + colors[row])));
+            rows.Add(line);
         }
-
         return new Rows(rows);
     }
 

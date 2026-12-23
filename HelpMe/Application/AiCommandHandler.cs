@@ -59,7 +59,7 @@ internal sealed class AiCommandHandler(
                 return 0;
             case AppCommand.Query:
             case AppCommand.Direct:
-                if (options.Command == AppCommand.Direct || settings.DirectModeEnabled)
+                if (options.Command == AppCommand.Direct)
                 {
                     CommandPreconditions.RequireInteractive(text);
                 }
@@ -69,14 +69,14 @@ internal sealed class AiCommandHandler(
                     settings,
                     renderQuery: true,
                     cancellationToken,
-                    executionMode: options.Command == AppCommand.Direct || settings.DirectModeEnabled
+                    executionMode: options.Command == AppCommand.Direct || (CommandPreconditions.IsInteractive && settings.DirectModeEnabled)
                         ? CommandExecutionMode.Direct : CommandExecutionMode.Confirm,
                     directModeOverride: options.Command == AppCommand.Direct).ConfigureAwait(false);
                 return 0;
             case AppCommand.Chat:
                 CommandPreconditions.RequireInteractive(text);
                 CommandPreconditions.RequireAiReady(settings, secrets, text);
-                await conversationWorkflow.RunChatAsync(settings, cancellationToken).ConfigureAwait(false);
+                await conversationWorkflow.RunChatAsync(settings, cancellationToken, options.PracticeFirstCommand).ConfigureAwait(false);
                 return 0;
             case AppCommand.TestAi:
                 CommandPreconditions.RequireAiReady(settings, secrets, text);

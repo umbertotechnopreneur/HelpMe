@@ -36,17 +36,20 @@ internal static class CommandCopyView
     /// <param name="command">The exact selected or previewed command.</param>
     /// <param name="exitAfterCopy">Whether successful copying closes the application.</param>
     /// <exception cref="ApplicationExitRequestedException">The command was copied and exit was requested.</exception>
-    internal static void Copy(IAnsiConsole console, ILocalizationService text, ICommandClipboard clipboard,
+    internal static bool Copy(IAnsiConsole console, ILocalizationService text, ICommandClipboard clipboard,
         string? command, bool exitAfterCopy)
     {
         var copied = !string.IsNullOrWhiteSpace(command) && clipboard.TryCopy(command);
 
-        console.MarkupLine($"  [{(copied ? TerminalTheme.Success : TerminalTheme.Warning)}]{Markup.Escape(text.Text(copied ? "Command.Copied" : "Command.CopyFailed"))}[/]");
+        ConversationText.Write(console, new Text(text.Text(copied ? "Command.Copied" : "Command.CopyFailed"),
+            Style.Parse(copied ? TerminalTheme.Success : TerminalTheme.Warning)));
 
         if (copied && exitAfterCopy)
         {
             throw new ApplicationExitRequestedException();
         }
+
+        return copied;
     }
 
     #endregion

@@ -2,11 +2,9 @@
 
 ## Application icon
 
-`HelpMe.ico` is the Windows executable icon: a geometric `hm_` terminal mark on a dark tile. It contains 32-bit PNG frames at 16, 24, 32, 48, 64, 128, and 256 pixels, including transparent corners.
+`HelpMe.ico` uses the Little CLI Helper icon. An ivory terminal prompt and an amber spark sit on an ink navy tile with transparent corners. The ICO contains 32-bit PNG frames at 16, 24, 32, 48, 64, 128, and 256 pixels. MSIX tiles are derived from the 256-pixel frame.
 
-The 128- and 256-pixel frames have a Matrix-inspired green phosphor treatment: green `#68FF90` on near-black `#020805`, with restrained glow and scanlines. The smaller frames retain the original cyan `#67E8F9` and navy `#0B1220` artwork unchanged for clarity at small sizes. MSIX tiles are derived from the 256-pixel frame.
-
-The icon was drawn for HelpMe with simple vector strokes. It uses no font files, external artwork, or image-generation service. The icon and its source are covered by the repository's [MIT license](../LICENSE).
+I used the built-in ImageGen tool to create `little-cli-helper-icon.png` from a text prompt. The prompt specified a centered ivory terminal chevron and amber four-point spark on a rounded ink navy tile, with transparent corners and no lettering. No reference images or third-party artwork were used. The source and ICO are covered by the repository's [MIT license](../LICENSE) to the extent rights apply.
 
 To reproduce the icon on Windows with PowerShell 7:
 

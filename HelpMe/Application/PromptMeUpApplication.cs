@@ -17,6 +17,7 @@
  * VBWR E */
 
 using Microsoft.Extensions.Logging;
+using HelpMe.Infrastructure;
 using HelpMe.Models;
 using HelpMe.Services;
 using HelpMe.Views;
@@ -43,7 +44,7 @@ public sealed class HelpMeApplication : IHelpMeApplication
     #region Fields
 
     private readonly ICommandLineParser _parser;
-    private readonly IDatabaseService _database;
+    private readonly IDatabaseLifecycle _database;
     private readonly ISettingsService _settings;
     private readonly IEnvironmentSecretService _secrets;
     private readonly IPromptCatalogService _prompts;
@@ -59,6 +60,7 @@ public sealed class HelpMeApplication : IHelpMeApplication
     private readonly DiagnosticBundleService _diagnosticBundles;
     private readonly ILogger<HelpMeApplication> _logger;
     private readonly IThemeCatalogService _themes;
+    private readonly CliThemePreferences? _themePreferences;
     private readonly AppLicenseGuard _license;
     private readonly AboutWorkflow _about;
 
@@ -69,7 +71,7 @@ public sealed class HelpMeApplication : IHelpMeApplication
     /// <summary>Creates the application orchestrator while keeping business services independent from Spectre views.</summary>
     public HelpMeApplication(
         ICommandLineParser parser,
-        IDatabaseService database,
+        IDatabaseLifecycle database,
         ISettingsService settings,
         IEnvironmentSecretService secrets,
         IPromptCatalogService prompts,
@@ -86,7 +88,8 @@ public sealed class HelpMeApplication : IHelpMeApplication
         IHomeView home,
         DiagnosticBundleService diagnosticBundles,
         AppLicenseGuard license,
-        AboutWorkflow about)
+        AboutWorkflow about,
+        CliThemePreferences? themePreferences = null)
     {
         _parser = parser;
         _database = database;
@@ -101,6 +104,7 @@ public sealed class HelpMeApplication : IHelpMeApplication
         _helpView = helpView;
         _logger = logger;
         _themes = themes;
+        _themePreferences = themePreferences;
         _firstRunView = firstRunView;
         _firstRun = firstRun;
         _home = home;
@@ -125,7 +129,6 @@ public sealed class HelpMeApplication : IHelpMeApplication
 
         if (!parse.Succeeded)
         {
-            _shell.RenderHeader("?", null, false);
             _shell.RenderError(parse.Error ?? _text.Text("Cli.Invalid"));
             _helpView.RenderStatic();
 
@@ -136,9 +139,30 @@ public sealed class HelpMeApplication : IHelpMeApplication
         _shell.Configure(new ConsoleRenderOptions(options.NoAnimation, options.NoEmoji));
         _text.SetLanguage(options.Language ?? SupportedLanguages.ResolveSystemLanguage());
 
-        if (!await _license.CheckAsync(options.Command, cancellationToken).ConfigureAwait(false)) return 3;
+        if (!await CheckLicenseAsync(options.Command, cancellationToken).ConfigureAwait(false)) return 3;
 
-        if (options.Command == AppCommand.About) return _about.Run(options, cancellationToken);
+        if (options.Command == AppCommand.Version)
+        {
+            _shell.Configure(new ConsoleRenderOptions(options.NoAnimation, options.NoEmoji, SuppressFooter: true));
+            _shell.RenderVersion(BuildInformationReader.Read());
+            return 0;
+        }
+
+        if (options.Command == AppCommand.About)
+        {
+            if (_themes is not null && _themePreferences?.Read(_themes) is { } preference)
+                TerminalTheme.Apply(_themes.Resolve(preference.Resolve(TerminalTheme.Current.Id)));
+            return _about.Run(options, cancellationToken);
+        }
+
+        var utility = await RunUtilityAsync(options.Command, cancellationToken).ConfigureAwait(false);
+        if (utility.HasValue) return utility.Value;
+
+        if (options.Command == AppCommand.Reset && options.ResetAll)
+        {
+            await ResetAllAsync(cancellationToken).ConfigureAwait(false);
+            return 0;
+        }
 
         if (options.Command == AppCommand.Help && !_license.AllowsCommands)
         {
@@ -148,27 +172,30 @@ public sealed class HelpMeApplication : IHelpMeApplication
             return 0;
         }
 
-        if (options.Command == AppCommand.PrepareLogs)
-        {
-            var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-            var result = await _diagnosticBundles.PrepareAsync(desktop, cancellationToken).ConfigureAwait(false);
-            _shell.RenderSuccess(_text.Text("Logs.Prepared", result.Path, result.LogFileCount));
-            _shell.RenderNotice(_text.Text("Logs.ReviewBeforeSending"));
 
-            return 0;
+        try
+        {
+            await _database.InitializeAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (UnsupportedDatabaseSchemaException exception)
+        {
+            _shell.RenderError(_text.Text("Error.UnsupportedDatabaseSchema", exception.FoundVersion, exception.ExpectedVersion));
+            return 1;
         }
 
-        await _database.InitializeAsync(cancellationToken).ConfigureAwait(false);
         var promptCount = (await _prompts.ListAsync(cancellationToken).ConfigureAwait(false)).Count;
         var settings = await _settings.LoadAsync(cancellationToken).ConfigureAwait(false);
         settings = CommandShellResolver.ForInvocation(settings, options.Shell);
-
-        if (_themes is not null)
-        {
-            TerminalTheme.Apply(_themes.Resolve(settings.Theme));
-        }
+        _shell.ApplyNerdFontPreference(settings.UseNerdFontIcons);
 
         _text.SetLanguage(options.Language ?? settings.Language);
+        if (_themes is not null)
+        {
+            var preference = _themePreferences?.Read(_themes);
+            TerminalTheme.Apply(_themes.Resolve(preference?.Resolve(settings.Theme) ?? settings.Theme));
+            if (preference?.Issue is { } issue && CommandPreconditions.IsInteractive)
+                _shell.RenderWarning(_text.Text("Theme.Preference.Invalid", issue));
+        }
 
         if (options.Command is not (AppCommand.Setup or AppCommand.AiSettings or AppCommand.Theme))
         {
@@ -196,18 +223,7 @@ public sealed class HelpMeApplication : IHelpMeApplication
         {
             if (options.Command == AppCommand.Reset)
             {
-                if (options.ResetAll)
-                {
-                    await _database.ResetAsync(cancellationToken).ConfigureAwait(false);
-                    settings = await _settings.LoadAsync(cancellationToken).ConfigureAwait(false);
-                }
-
-                await _settings.SaveAsync(settings with
-                {
-                    SetupCompleted = false,
-                    DirectModeEnabled = false,
-                    UpdatedAt = DateTimeOffset.UtcNow
-                }, cancellationToken).ConfigureAwait(false);
+                await RestartSetupAsync(settings, cancellationToken).ConfigureAwait(false);
 
                 return 0;
             }
@@ -223,7 +239,19 @@ public sealed class HelpMeApplication : IHelpMeApplication
 
                 CommandPreconditions.RequireInteractive(_text);
 
-                return await _firstRun.RunAsync(settings, cancellationToken).ConfigureAwait(false);
+                var openHome = options.Command == AppCommand.Main;
+                var destination = await _firstRun.RunAsync(settings, openHome, cancellationToken).ConfigureAwait(false);
+                if (destination == FirstRunDestination.Practice)
+                {
+                    var saved = await _settings.LoadAsync(cancellationToken).ConfigureAwait(false);
+                    var chatSettings = CommandShellResolver.ForInvocation(saved, options.Shell);
+                    await _commands.DispatchAsync(options with { Command = AppCommand.Chat, PracticeFirstCommand = true },
+                        chatSettings, promptCount, cancellationToken).ConfigureAwait(false);
+                }
+
+                return openHome && destination is FirstRunDestination.Home or FirstRunDestination.Practice
+                    ? await RunHomeAsync(options, promptCount, cancellationToken).ConfigureAwait(false)
+                    : 0;
             }
 
             if (ShouldRefreshPricing(options.Command, settings))
@@ -254,6 +282,12 @@ public sealed class HelpMeApplication : IHelpMeApplication
 
             return 130;
         }
+        catch (AppLicenseDeniedException exception)
+        {
+            _shell.RenderLicenseDenied(exception.License);
+            await _activity.TryRecordAsync(commandName, "failed", null, new { error = exception.GetType().Name }).ConfigureAwait(false);
+            return 1;
+        }
         catch (Exception exception) when (exception is OpenAiRequestException
                                           or HttpRequestException
                                           or TaskCanceledException
@@ -267,13 +301,6 @@ public sealed class HelpMeApplication : IHelpMeApplication
             await _activity.TryRecordAsync(commandName, "failed", null, new { error = exception.GetType().Name }).ConfigureAwait(false);
 
             return 1;
-        }
-        finally
-        {
-            if (!settings.IsFirstRun)
-            {
-                await ResetDirectModeAfterInvocationAsync(CancellationToken.None).ConfigureAwait(false);
-            }
         }
     }
 
@@ -295,15 +322,16 @@ public sealed class HelpMeApplication : IHelpMeApplication
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (!await _license.CheckAsync(AppCommand.Main, cancellationToken).ConfigureAwait(false)) return 3;
+            if (!await CheckLicenseAsync(AppCommand.Main, cancellationToken).ConfigureAwait(false)) return 3;
 
             var current = await _settings.LoadAsync(cancellationToken).ConfigureAwait(false);
+            _shell.ApplyNerdFontPreference(current.UseNerdFontIcons);
             _text.SetLanguage(options.Language ?? current.Language);
             current = CommandShellResolver.ForInvocation(current with { Language = _text.Language }, options.Shell);
 
             if (_themes is not null)
             {
-                TerminalTheme.Apply(_themes.Resolve(current.Theme));
+                TerminalTheme.Apply(_themes.Resolve(_themePreferences?.Read(_themes).Resolve(current.Theme) ?? current.Theme));
             }
 
             _logger.LogInformation("Home menu opened.");
@@ -317,40 +345,85 @@ public sealed class HelpMeApplication : IHelpMeApplication
 
             try
             {
-                string? query = null;
-
-                if (action is HomeAction.Script or HomeAction.Diagnose)
+                CommandLineOptions invocation;
+                if (action == HomeAction.Catalog)
                 {
-                    query = await _home.ReadRequestAsync(action, current.MaxMessageCharacters, cancellationToken).ConfigureAwait(false);
-
-                    if (string.IsNullOrWhiteSpace(query))
+                    var arguments = await _home.ChooseCommandAsync(current.MaxMessageCharacters, cancellationToken).ConfigureAwait(false);
+                    if (arguments is null) continue;
+                    var parsed = _parser.Parse(arguments);
+                    if (!parsed.Succeeded)
                     {
+                        _shell.RenderWarning(parsed.Error ?? _text.Text("Cli.Invalid"));
+                        await _home.WaitForReturnAsync(cancellationToken).ConfigureAwait(false);
                         continue;
                     }
+                    invocation = parsed.Options! with
+                    {
+                        Language = options.Language,
+                        Shell = options.Shell,
+                        NoEmoji = options.NoEmoji,
+                        NoAnimation = options.NoAnimation
+                    };
+                }
+                else
+                {
+                    string? query = null;
+                    if (action is HomeAction.Script or HomeAction.Diagnose)
+                    {
+                        query = await _home.ReadRequestAsync(action, current.MaxMessageCharacters, cancellationToken).ConfigureAwait(false);
+                        if (string.IsNullOrWhiteSpace(query)) continue;
+                    }
+                    var command = action switch
+                    {
+                        HomeAction.Chat => AppCommand.Chat,
+                        HomeAction.Script => AppCommand.Script,
+                        HomeAction.Diagnose => AppCommand.Diagnose,
+                        HomeAction.Memories => AppCommand.Memories,
+                        HomeAction.Skills => AppCommand.Skills,
+                        HomeAction.Settings => AppCommand.Setup,
+                        HomeAction.Help => AppCommand.Help,
+                        HomeAction.About => AppCommand.About,
+                        HomeAction.Theme => AppCommand.Theme,
+                        _ => throw new InvalidOperationException("Unsupported home action.")
+                    };
+                    invocation = options with
+                    {
+                        Command = command,
+                        Query = query,
+                        ThemeFromHome = action == HomeAction.Theme,
+                        AboutFromHome = action == HomeAction.About
+                    };
                 }
 
-                var command = action switch
+                if (invocation.Command is AppCommand.Reset or AppCommand.PrepareLogs or AppCommand.Lenna)
                 {
-                    HomeAction.Chat => AppCommand.Chat,
-                    HomeAction.Script => AppCommand.Script,
-                    HomeAction.Diagnose => AppCommand.Diagnose,
-                    HomeAction.Memories => AppCommand.Memories,
-                    HomeAction.Skills => AppCommand.Skills,
-                    HomeAction.Settings => AppCommand.Setup,
-                    HomeAction.Help => AppCommand.Help,
-                    _ => throw new InvalidOperationException("Unsupported home action.")
-                };
-
-                if (ShouldRefreshPricing(command, current))
-                {
-                    await TryRefreshPricingAsync(current, force: false, cancellationToken).ConfigureAwait(false);
+                    if (!await CheckLicenseAsync(invocation.Command, cancellationToken).ConfigureAwait(false)) continue;
+                    if (invocation.Command == AppCommand.Reset)
+                    {
+                        if (invocation.ResetAll) await ResetAllAsync(cancellationToken).ConfigureAwait(false);
+                        else await RestartSetupAsync(current, cancellationToken).ConfigureAwait(false);
+                        return 0;
+                    }
+                    await RunUtilityAsync(invocation.Command, cancellationToken).ConfigureAwait(false);
+                    await _home.WaitForReturnAsync(cancellationToken).ConfigureAwait(false);
+                    continue;
                 }
+                if (ShouldRefreshPricing(invocation.Command, current))
+                    await TryRefreshPricingAsync(current, force: invocation.Command == AppCommand.Costs, cancellationToken).ConfigureAwait(false);
 
-                await _commands.DispatchAsync(options with { Command = command, Query = query }, current, promptCount, cancellationToken).ConfigureAwait(false);
+                await _commands.DispatchAsync(invocation, current, promptCount, cancellationToken).ConfigureAwait(false);
+                if (action == HomeAction.Catalog)
+                    await _home.WaitForReturnAsync(cancellationToken).ConfigureAwait(false);
             }
             catch (InteractiveFlowCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
                 _shell.RenderNotice(_text.Text("Common.Cancelled"));
+            }
+            catch (AppLicenseDeniedException exception)
+            {
+                _shell.RenderLicenseDenied(exception.License);
+                if (action == HomeAction.Catalog)
+                    await _home.WaitForReturnAsync(cancellationToken).ConfigureAwait(false);
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested && exception is
                 OpenAiRequestException or HttpRequestException or TaskCanceledException or System.Text.Json.JsonException
@@ -359,32 +432,64 @@ public sealed class HelpMeApplication : IHelpMeApplication
                 _logger.LogWarning("Home action failed. Action={Action}, ErrorType={ErrorType}, StackTrace={StackTrace}",
                     action, exception.GetType().Name, new System.Diagnostics.StackTrace(exception, fNeedFileInfo: false).ToString());
                 _shell.RenderError(FormatErrorMessage(exception, _text, OperatingSystem.IsWindows()));
+                if (action == HomeAction.Catalog)
+                    await _home.WaitForReturnAsync(cancellationToken).ConfigureAwait(false);
             }
         }
     }
 
-    /// <summary>Turns off persisted direct mode after the current application session ends.</summary>
-    private async Task ResetDirectModeAfterInvocationAsync(CancellationToken cancellationToken)
+    /// <summary>Checks entitlement before a terminal action and presents a refusal at the host boundary.</summary>
+    private async Task<bool> CheckLicenseAsync(AppCommand command, CancellationToken cancellationToken)
     {
-        try
-        {
-            var persisted = await _database.LoadSettingsAsync(cancellationToken).ConfigureAwait(false);
+        if (await _license.CheckAsync(command, cancellationToken).ConfigureAwait(false)) return true;
 
-            if (!persisted.DirectModeEnabled)
-            {
-                return;
-            }
+        _shell.RenderLicenseDenied(_license.Current);
+        return false;
+    }
 
-            await _settings.SaveAsync(persisted with
-            {
-                DirectModeEnabled = false,
-                UpdatedAt = DateTimeOffset.UtcNow
-            }, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+    /// <summary>Runs commands that operate independently of the settings database.</summary>
+    private async Task<int?> RunUtilityAsync(AppCommand command, CancellationToken cancellationToken)
+    {
+        if (command == AppCommand.Lenna)
         {
-            _logger.LogWarning("Could not reset direct mode after the application session. ErrorType={ErrorType}", exception.GetType().Name);
+            var result = await LennaConsole.WriteAsync(cancellationToken).ConfigureAwait(false);
+            if (result == LennaResult.Displayed) return 0;
+
+            _shell.RenderError(result == LennaResult.InvalidLocalImage
+                ? _text.Text("Lenna.Unavailable", LennaConsole.AssetPath)
+                : _text.Text("Lenna.DownloadUnavailable"));
+            return 1;
         }
+
+        if (command == AppCommand.PrepareLogs)
+        {
+            var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            var result = await _diagnosticBundles.PrepareAsync(desktop, cancellationToken).ConfigureAwait(false);
+            _shell.RenderSuccess(_text.Text("Logs.Prepared", result.Path, result.LogFileCount));
+            _shell.RenderNotice(_text.Text("Logs.ReviewBeforeSending"));
+
+            return 0;
+        }
+        return null;
+    }
+
+    /// <summary>Recreates the explicitly reset database and restarts onboarding on the next launch.</summary>
+    private async Task ResetAllAsync(CancellationToken cancellationToken)
+    {
+        await _database.ResetAsync(cancellationToken).ConfigureAwait(false);
+        var settings = await _settings.LoadAsync(cancellationToken).ConfigureAwait(false);
+        await RestartSetupAsync(settings, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Resets onboarding and direct execution while preserving the other stored settings.</summary>
+    private async Task RestartSetupAsync(AppSettings settings, CancellationToken cancellationToken)
+    {
+        await _settings.SaveAsync(settings with
+        {
+            SetupCompleted = false,
+            DirectModeEnabled = false,
+            UpdatedAt = DateTimeOffset.UtcNow
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Refreshes official pricing and optional organization costs without blocking unrelated app work on failure.</summary>
@@ -393,13 +498,15 @@ public sealed class HelpMeApplication : IHelpMeApplication
         _shell.WriteLine();
         try
         {
-            var result = await _shell.RunWithStatusAsync(
-                _text.Text("Costs.Refreshing"),
-                () => _pricing.RefreshDailyIfNeededAsync(settings, force, cancellationToken)).ConfigureAwait(false);
+            var result = force
+                ? await _shell.RunWithStatusAsync(_text.Text("Costs.Refreshing"),
+                    () => _pricing.RefreshDailyIfNeededAsync(settings, true, cancellationToken)).ConfigureAwait(false)
+                : await _pricing.RefreshDailyIfNeededAsync(settings, false, cancellationToken).ConfigureAwait(false);
 
             if (force)
             {
                 _shell.RenderSuccess(_text.Text("Costs.Refreshed"));
+                _shell.RenderMuted(_text.Text("Costs.DailySyncHint"));
             }
 
             if (force || result.PricesRefreshed || result.OrganizationCostRows > 0)
@@ -415,11 +522,6 @@ public sealed class HelpMeApplication : IHelpMeApplication
             {
                 _shell.RenderWarning(FormatErrorMessage(exception, _text, OperatingSystem.IsWindows()));
             }
-        }
-        finally
-        {
-            _shell.RenderMuted("  " + _text.Text("Costs.DailySyncHint"));
-            _shell.WriteLine();
         }
     }
 

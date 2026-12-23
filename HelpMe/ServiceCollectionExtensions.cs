@@ -60,13 +60,18 @@ internal static class ServiceCollectionExtensions
         services.AddSingleton<IAppLicenseService, AppLicenseService>();
         services.AddSingleton<AppLicenseGuard>();
         services.AddTransient<LicenseGuardHandler>();
-        services.AddSingleton<ILennaImageService, LennaImageService>();
         services.AddSingleton<ILocalizationService, LocalizationService>();
         services.AddSingleton(provider => ArtifactLimitConfiguration.Load(
             Environment.GetEnvironmentVariable, provider.GetRequiredService<ILocalizationService>()));
         services.AddSingleton(provider => ContextBudgetConfiguration.Load(
             Environment.GetEnvironmentVariable, provider.GetRequiredService<ILocalizationService>()));
-        services.AddSingleton<IDatabaseService, SqliteDatabaseService>();
+        services.AddSingleton<SqliteDatabaseService>();
+        services.AddSingleton<IDatabaseLifecycle>(provider => provider.GetRequiredService<SqliteDatabaseService>());
+        services.AddSingleton<ISettingsStore>(provider => provider.GetRequiredService<SqliteDatabaseService>());
+        services.AddSingleton<IProviderUsageStore>(provider => provider.GetRequiredService<SqliteDatabaseService>());
+        services.AddSingleton<IPricingStore>(provider => provider.GetRequiredService<SqliteDatabaseService>());
+        services.AddSingleton<IActivityAuditStore>(provider => provider.GetRequiredService<SqliteDatabaseService>());
+        services.AddSingleton<IConversationHistoryStore>(provider => provider.GetRequiredService<SqliteDatabaseService>());
         services.AddSingleton<ISettingsService, SettingsService>();
         services.AddSingleton<IProjectBannerSchedule>(provider => new ProjectBannerSchedule(
             Path.Combine(paths.DataDirectory, "project-banner-date.txt"),
@@ -75,6 +80,7 @@ internal static class ServiceCollectionExtensions
             provider.GetRequiredService<ILogger<ProjectBannerSchedule>>()));
         services.AddSingleton<ICommandClipboard, CommandClipboard>();
         services.AddSingleton<IThemeCatalogService>(_ => new ThemeCatalogService(Path.Combine(AppContext.BaseDirectory, "themes")));
+        services.AddSingleton<CliThemePreferences>();
         services.AddSingleton<IEnvironmentSecretService, EnvironmentSecretService>();
         services.AddSingleton<ISensitiveDataRedactor, SensitiveDataRedactor>();
         services.AddSingleton<IPromptInjectionProtectionService, PromptInjectionProtectionService>();
@@ -90,6 +96,7 @@ internal static class ServiceCollectionExtensions
         services.AddSingleton<ReminderService>();
         services.AddSingleton<SkillCatalogService>();
         services.AddSingleton<SettingsFeatureOverviewService>();
+        services.AddSingleton<SetupSettingsService>();
         services.AddSingleton<SkillActionService>();
         services.AddSingleton<SkillsAndMemoryView>();
         services.AddSingleton<SkillsAndMemoryWorkflow>();
@@ -125,8 +132,7 @@ internal static class ServiceCollectionExtensions
         services.AddSingleton<ICommandSuggestionView, CommandSuggestionView>();
         services.AddSingleton<IHelpView, HelpView>();
         services.AddSingleton<IAboutView, AboutView>();
-        services.AddSingleton<ILennaView, LennaView>();
-        services.AddSingleton<ICommandAuthorizationView, CommandAuthorizationView>();
+        services.AddSingleton<ICommandInteraction, CommandAuthorizationView>();
         services.AddSingleton<IThirdPartyView, ThirdPartyView>();
         services.AddSingleton<IFirstRunView, FirstRunView>();
         services.AddSingleton<IHomeView, HomeView>();
@@ -139,6 +145,8 @@ internal static class ServiceCollectionExtensions
         services.AddSingleton<INerdFontView, NerdFontView>();
 
         services.AddSingleton<IAuthorizedCommandWorkflow, AuthorizedCommandWorkflow>();
+        services.AddSingleton<ConversationTurnService>();
+        services.AddSingleton<ConversationSessionService>();
         services.AddSingleton<IAiConversationWorkflow, AiConversationWorkflow>();
         services.AddSingleton<BoundedTextInput>();
         services.AddSingleton<DiagnosticWorkflow>();
@@ -158,7 +166,6 @@ internal static class ServiceCollectionExtensions
         services.AddSingleton<MemoryManagerWorkflow>();
         services.AddSingleton<MemoryCommandWorkflow>();
         services.AddSingleton<InstallationWorkflow>();
-        services.AddSingleton<LennaWorkflow>();
         services.AddSingleton<HelpWorkflow>();
         services.AddSingleton<AboutWorkflow>();
         services.AddSingleton<AiCommandHandler>();

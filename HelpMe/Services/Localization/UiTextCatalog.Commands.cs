@@ -111,13 +111,128 @@ internal static partial class UiTextCatalog
             German: "KI-Prüfung",
             Spanish: "Revisión de IA",
             Vietnamese: "Đánh giá AI"));
+        entries.Add("Command.StdinUnsent", new(
+            English: "Input was not accepted. The draft is still available.",
+            Italian: "Il processo non ha accettato l’input. La risposta è ancora nell’editor.",
+            French: "Entrée refusée. Le brouillon est encore disponible.",
+            German: "Eingabe nicht angenommen. Der Entwurf bleibt verfügbar.",
+            Spanish: "Entrada no aceptada. El borrador sigue disponible.",
+            Vietnamese: "Đầu vào chưa được nhận. Bản nháp vẫn còn."));
+        entries.Add("Command.StdinInstructions", new(
+            English: "Type or paste a reply · Enter sends · Ctrl+D closes stdin · Esc stops. If you send a reply, output stays local.",
+            Italian: "Scrivi o incolla una risposta · Invio invia · Ctrl+D chiude stdin · Esc interrompe. Se invii una risposta, l’output resta locale.",
+            French: "Saisissez ou collez une réponse · Entrée envoie · Ctrl+D ferme stdin · Échap arrête. Après une réponse, la sortie reste locale.",
+            German: "Antwort tippen oder einfügen · Enter sendet · Strg+D schließt stdin · Esc stoppt. Nach einer Antwort bleibt die Ausgabe lokal.",
+            Spanish: "Escribe o pega una respuesta · Intro envía · Ctrl+D cierra stdin · Esc detiene. Si respondes, la salida se queda en tu terminal.",
+            Vietnamese: "Nhập hoặc dán câu trả lời · Enter gửi · Ctrl+D đóng stdin · Esc dừng. Nếu bạn trả lời, đầu ra chỉ hiện tại đây."));
+        entries.Add("Command.Review", new("Review", "Revisione", "Révision", "Prüfung", "Revisión", "Đánh giá"));
+        entries.Add("Command.ReviewPaused", new("Paused", "In pausa", "En pause", "Pausiert", "En pausa", "Tạm dừng"));
+        entries.Add("Command.InlineTitle", new("Command", "Comando", "Commande", "Befehl", "Comando", "Lệnh"));
+        entries.Add("Command.Picker", new("Commands", "Comandi", "Commandes", "Befehle", "Comandos", "Lệnh"));
+        entries.Add("Command.Position", new("{0} of {1}", "{0} di {1}", "{0} sur {1}", "{0} von {1}", "{0} de {1}", "{0} trên {1}"));
+        entries.Add("Command.Manual", new("Run manually", "Avvio manuale", "Lancer manuellement", "Manuell starten", "Ejecución manual", "Chạy thủ công"));
+        entries.Add("Command.Once", new("Run this command just once?", "Vuoi eseguirlo solo questa volta?",
+            "Exécuter cette commande une seule fois ?", "Diesen Befehl einmal ausführen ?", "¿Lo ejecuto solo esta vez?", "Chạy lệnh này một lần?"));
+        entries.Add("Command.ManualYes", new("Yes, run", "Sì, esegui", "Oui, exécuter", "Ja, ausführen", "Sí, ejecutar", "Có, chạy"));
+        entries.Add("Command.ManualNo", new("No, cancel", "No, annulla", "Non, annuler", "Nein, abbrechen", "No, cancelar", "Không, hủy"));
+        entries.Add("Command.ManualKeys", new("←/→ Choose · Enter Confirm · Esc Back", "←/→ Scegli · Invio Conferma · Esc Indietro",
+            "←/→ Choisir · Entrée Confirmer · Échap Retour", "←/→ Auswählen · Eingabe Bestätigen · Esc Zurück",
+            "←/→ Elegir · Intro Confirmar · Esc Volver", "←/→ Chọn · Enter Xác nhận · Esc Quay lại"));
+        entries.Add("Command.AutoStopped", new("Automatic run stopped", "Avvio automatico fermato", "Exécution automatique bloquée",
+            "Automatischer Start gestoppt", "Inicio automático detenido", "Đã chặn chạy tự động"));
+        entries.Add("Command.NoReview", new("No AI review. Automatic run stopped.", "Manca la revisione AI. Avvio automatico fermato.",
+            "Sans avis IA, lancement automatique bloqué.", "Keine KI-Prüfung. Automatischer Start gestoppt.",
+            "Sin revisión de IA. Inicio automático detenido.", "Thiếu đánh giá AI. Đã chặn chạy tự động."));
+        entries.Add("Command.Draft", new("To prompt", "Nel prompt", "Dans l’invite", "Zur Eingabe", "Al prompt", "Đưa vào ô nhập"));
+        entries.Add("Command.Skip", new("Skip", "Salta", "Passer", "Überspringen", "Omitir", "Bỏ qua"));
+        entries.Add("Command.Details", new("Details", "Dettagli", "Détails", "Details", "Detalles", "Chi tiết"));
+        entries.Add("Command.BadPaste", new("Unexpected control characters. Paste plain text.",
+            "Ho trovato caratteri di controllo. Incolla il testo semplice.", "Caractères de contrôle détectés. Collez du texte brut.",
+            "Steuerzeichen erkannt. Füge reinen Text ein.", "Hay caracteres de control. Pega texto sin formato.",
+            "Phát hiện ký tự điều khiển. Hãy dán văn bản thuần."));
+        entries.Add("Command.EmptySuccess", new("Completed without output.", "Completato senza output.", "Terminé sans sortie.",
+            "Ohne Ausgabe abgeschlossen.", "Completado sin salida.", "Hoàn tất mà không có đầu ra."));
+        entries.Add("Command.TryAgain", new("Retry", "Riprova", "Réessayer", "Erneut", "Reintentar", "Thử lại"));
+        entries.Add("Command.Analyze", new("Ask AI", "Chiedi all’AI", "Demander à l’IA", "KI fragen", "Preguntar a la IA", "Hỏi AI"));
+        entries.Add("Command.InputLocal", new(
+            "If you reply, output stays local.", "Se rispondi, l’output resta sul dispositivo.",
+            "Si vous répondez, la sortie reste locale.", "Bei einer Antwort bleibt die Ausgabe lokal.",
+            "Si respondes, la salida se queda en el dispositivo.", "Nếu bạn trả lời, đầu ra chỉ hiện tại đây."));
+        entries.Add("Command.SentLocal", new(
+            "Reply sent · Local output only", "Risposta inviata · Output solo locale",
+            "Réponse envoyée · Sortie locale", "Antwort gesendet · Nur lokale Ausgabe",
+            "Respuesta enviada · Salida local", "Đã gửi câu trả lời · Đầu ra cục bộ"));
+        entries.Add("Command.InProgress", new("Running", "In esecuzione", "En cours", "Wird ausgeführt", "En curso", "Đang chạy"));
+        entries.Add("Command.InlineRisk", new("Risk", "Rischio", "Risque", "Risiko", "Riesgo", "Rủi ro"));
+        entries.Add("Command.LogLimit", new(
+            "Earlier output omitted.", "Le prime righe sono state omesse.", "Premières lignes omises.",
+            "Frühere Zeilen ausgelassen.", "Se omitieron las primeras líneas.", "Đã lược bớt các dòng đầu."));
+        entries.Add("Command.SendLine", new("Send", "Invia", "Envoyer", "Senden", "Enviar", "Gửi"));
+        entries.Add("Command.Stop", new("Stop", "Interrompi", "Arrêter", "Stoppen", "Detener", "Dừng"));
+        entries.Add("Command.InputEnd", new("End input", "Fine input", "Fin de saisie", "Eingabe beenden", "Fin de entrada", "Kết thúc nhập"));
+        entries.Add("Command.Waiting", new(
+            "No output yet.", "Il comando non ha ancora prodotto output.", "Aucune sortie pour le moment.",
+            "Noch keine Ausgabe.", "Aún no hay salida.", "Chưa có đầu ra."));
+        entries.Add("Command.LastOutput", new(
+            "Last output {0} ago", "Ultimo output {0} fa", "Dernière sortie il y a {0}",
+            "Letzte Ausgabe vor {0}", "Última salida hace {0}", "Đầu ra gần nhất cách đây {0}"));
+        entries.Add("Command.Partial", new("Partial output", "Output parziale", "Sortie partielle", "Teilausgabe", "Salida parcial", "Đầu ra một phần"));
+        entries.Add("Command.Execute", new(
+            English: "Run in HelpMe",
+            Italian: "Esegui in HelpMe",
+            French: "Exécuter dans HelpMe",
+            German: "In HelpMe ausführen",
+            Spanish: "Ejecutar en HelpMe",
+            Vietnamese: "Chạy trong HelpMe"));
+        entries.Add("Command.AiExecutionSuggestion", new(
+            "AI suggests «{0}»", "L’AI suggerisce «{0}»", "L’IA suggère « {0} »",
+            "KI empfiehlt „{0}“", "La IA sugiere «{0}»", "AI đề xuất «{0}»"));
+        entries.Add("Command.Edit", new("Edit command", "Modifica comando", "Modifier la commande",
+            "Befehl bearbeiten", "Editar comando", "Sửa lệnh"));
+        entries.Add("Command.EditKeys", new(
+            "Enter reviews the edited command. Shift+Enter adds a line. Esc cancels.",
+            "Invio riesamina il comando. Maiusc+Invio aggiunge una riga. Esc annulla.",
+            "Entrée relance la vérification. Maj+Entrée ajoute une ligne. Échap annule.",
+            "Enter prüft den bearbeiteten Befehl. Umschalt+Enter fügt eine Zeile ein. Esc bricht ab.",
+            "Intro vuelve a revisar el comando. Mayús+Intro añade una línea. Esc cancela.",
+            "Enter để đánh giá lại lệnh. Shift+Enter thêm dòng. Esc để hủy."));
+        entries.Add("Command.EditorKeys", new(
+            "Enter Review · Shift+Enter New line · Ctrl+U Clear · Esc Back",
+            "Invio Anteprima · Maiusc+Invio A capo · Ctrl+U Svuota · Esc Indietro",
+            "Entrée Aperçu · Maj+Entrée Nouvelle ligne · Ctrl+U Effacer · Échap Retour",
+            "Enter Vorschau · Umschalt+Enter Neue Zeile · Strg+U Leeren · Esc Zurück",
+            "Intro Vista previa · Mayús+Intro Nueva línea · Ctrl+U Borrar · Esc Atrás",
+            "Enter Xem trước · Shift+Enter Xuống dòng · Ctrl+U Xóa · Esc Quay lại"));
+        entries.Add("Command.EditorLine", new(
+            "Line {0} of {1}", "Riga {0} di {1}", "Ligne {0} sur {1}",
+            "Zeile {0} von {1}", "Línea {0} de {1}", "Dòng {0} trên {1}"));
+        entries.Add("Command.Reviewing", new(
+            "Checking command…",
+            "Verifico il comando…",
+            "Vérification de la commande…",
+            "Befehl wird geprüft…",
+            "Revisando el comando…",
+            "Đang kiểm tra lệnh…"));
         entries.Add("Command.Authorize", new(
-            English: "Authorize this exact command now?",
-            Italian: "Autorizzare ora questo comando esatto?",
-            French: "Autoriser cette commande exacte maintenant ?",
-            German: "Diesen exakten Befehl jetzt autorisieren?",
-            Spanish: "¿Autorizar ahora este comando exacto?",
-            Vietnamese: "Cấp quyền chạy chính xác lệnh này ngay bây giờ?"));
+            English: "Run this command?",
+            Italian: "Eseguo questo comando?",
+            French: "Exécuter cette commande ?",
+            German: "Diesen Befehl ausführen?",
+            Spanish: "¿Ejecuto este comando?",
+            Vietnamese: "Chạy lệnh này?"));
+        entries.Add("Command.ReviewScroll", new(
+            English: "{0}–{1} of {2} · PgUp/PgDn scroll",
+            Italian: "{0}–{1} di {2} · PgSu/PgGiù scorri",
+            French: "{0}–{1} sur {2} · PgUp/PgDn défiler",
+            German: "{0}–{1} von {2} · Bild↑/Bild↓ blättern",
+            Spanish: "{0}–{1} de {2} · RePág/AvPág desplaza",
+            Vietnamese: "{0}–{1} trên {2} · PgUp/PgDn cuộn"));
+        entries.Add("Command.ReviewBack", new(
+            "Enter/Esc {0}", "Invio/Esc {0}", "Entrée/Échap {0}",
+            "Enter/Esc {0}", "Intro/Esc {0}", "Enter/Esc {0}"));
+        entries.Add("Command.ReviewScrollKeys", new(
+            "PgUp/PgDn scroll", "PgSu/PgGiù scorri", "PgUp/PgDn défiler",
+            "Bild↑/Bild↓ blättern", "RePág/AvPág desplazar", "PgUp/PgDn cuộn"));
         entries.Add("Command.Accepted", new(
             English: "Command accepted: {0}",
             Italian: "Comando accettato: {0}",
@@ -139,19 +254,22 @@ internal static partial class UiTextCatalog
             German: "Befehl in die Zwischenablage kopieren und beenden",
             Spanish: "Copiar el comando al portapapeles y salir",
             Vietnamese: "Sao chép lệnh vào bảng nhớ tạm và thoát"));
-        entries.Add("Command.CopyMenu", new(
-            English: "Copy…", Italian: "Copia…", French: "Copier…",
-            German: "Kopieren…", Spanish: "Copiar…", Vietnamese: "Sao chép…"));
-        entries.Add("Command.CopyMenuTitle", new(
-            English: "Choose a command to copy to the clipboard and exit",
-            Italian: "Scegli il comando da copiare negli appunti e chiudi",
-            French: "Choisissez la commande à copier dans le presse-papiers et quittez",
-            German: "Befehl zum Kopieren in die Zwischenablage und Beenden wählen",
-            Spanish: "Elige el comando que copiar al portapapeles y salir",
-            Vietnamese: "Chọn lệnh để sao chép vào bảng nhớ tạm và thoát"));
-        entries.Add("Command.CopyMenuBack", new(
-            English: "Back", Italian: "Indietro", French: "Retour",
-            German: "Zurück", Spanish: "Volver", Vietnamese: "Quay lại"));
+
+        entries.Add("Command.ShortCopy", new(
+            English: "Copy",
+            Italian: "Copia",
+            French: "Copier",
+            German: "Kopieren",
+            Spanish: "Copiar",
+            Vietnamese: "Sao chép"));
+        entries.Add("Command.ShortCopyAndExit", new(
+            English: "Copy and exit",
+            Italian: "Copia ed esci",
+            French: "Copier et quitter",
+            German: "Kopieren und beenden",
+            Spanish: "Copiar y salir",
+            Vietnamese: "Sao chép và thoát"));
+
         entries.Add("Command.Copied", new(
             English: "Command copied. Nothing was executed.",
             Italian: "Comando copiato. Non è stato eseguito nulla.",
@@ -225,13 +343,97 @@ internal static partial class UiTextCatalog
         entries.Add("Command.Interrupted", new(
             English: "interrupted", Italian: "interrotto", French: "interrompue",
             German: "abgebrochen", Spanish: "interrumpido", Vietnamese: "đã dừng"));
+        entries.Add("Command.RetryHint", new(
+            English: "/retry opens the last failed command for editing.",
+            Italian: "/retry apre nell’editor l’ultimo comando fallito.",
+            French: "/retry ouvre la dernière commande en échec dans l’éditeur.",
+            German: "/retry öffnet den zuletzt fehlgeschlagenen Befehl im Editor.",
+            Spanish: "/retry abre el último comando fallido en el editor.",
+            Vietnamese: "/retry mở lệnh lỗi gần nhất để chỉnh sửa."));
+        entries.Add("Command.NoRetry", new(
+            English: "There is no failed command in this chat.",
+            Italian: "In questa chat non ci sono comandi falliti.",
+            French: "Aucune commande n’a échoué dans cette conversation.",
+            German: "In diesem Chat ist kein Befehl fehlgeschlagen.",
+            Spanish: "No hay comandos fallidos en esta conversación.",
+            Vietnamese: "Chưa có lệnh nào thất bại trong cuộc trò chuyện này."));
+        entries.Add("Command.RetryContext", new(
+            English: "Retry in {0} · {1}",
+            Italian: "Riprova in {0} · {1}",
+            French: "Réessayer dans {0} · {1}",
+            German: "Erneut versuchen in {0} · {1}",
+            Spanish: "Reintentar en {0} · {1}",
+            Vietnamese: "Thử lại trong {0} · {1}"));
+        entries.Add("Command.Explain", new(
+            English: "Explain command",
+            Italian: "Spiegami il comando",
+            French: "Expliquer la commande",
+            German: "Befehl erklären",
+            Spanish: "Explicar el comando",
+            Vietnamese: "Giải thích lệnh"));
+        entries.Add("Command.ExplanationLocal", new(
+            English: "AI explanation unavailable. The local review covers known effects.",
+            Italian: "Spiegazione AI non disponibile. La verifica locale indica gli effetti riconosciuti.",
+            French: "Explication IA indisponible. La vérification locale indique les effets connus.",
+            German: "KI-Erklärung nicht verfügbar. Die lokale Prüfung zeigt bekannte Auswirkungen.",
+            Spanish: "Explicación de IA no disponible. La revisión local indica los efectos conocidos.",
+            Vietnamese: "Chưa có giải thích từ AI. Phần đánh giá cục bộ nêu các tác động đã biết."));
+        entries.Add("Command.BackToReview", new(
+            English: "Return to preview",
+            Italian: "Torna all’anteprima",
+            French: "Revenir à l’aperçu",
+            German: "Zurück zur Vorschau",
+            Spanish: "Volver a la vista previa",
+            Vietnamese: "Quay lại bản xem trước"));
+        entries.Add("Command.TerminalTitle", new(
+            English: "Use my terminal",
+            Italian: "Usa il mio terminale",
+            French: "Utiliser mon terminal",
+            German: "Eigenes Terminal verwenden",
+            Spanish: "Usar mi terminal",
+            Vietnamese: "Dùng terminal của tôi"));
+        entries.Add("Command.TerminalHandoff", new(
+            English: "Open {0} in another terminal at {1}. Run the reviewed command there and enter any credentials there. Come back here to verify the result.",
+            Italian: "Apri {0} in un altro terminale nella cartella {1}. Esegui lì il comando e inserisci lì eventuali credenziali. Torna in chat per verificare il risultato.",
+            French: "Ouvrez {0} dans un autre terminal dans {1}. Exécutez-y la commande et saisissez-y les identifiants demandés. Revenez ici pour vérifier le résultat.",
+            German: "Öffne {0} in einem anderen Terminal im Ordner {1}. Führe den Befehl dort aus und gib Zugangsdaten dort ein. Kehre zur Überprüfung hierher zurück.",
+            Spanish: "Abre {0} en otra terminal en {1}. Ejecuta allí el comando e introduce allí tus credenciales. Vuelve aquí para verificar el resultado.",
+            Vietnamese: "Mở {0} trong một terminal khác tại {1}. Chạy lệnh và nhập thông tin xác thực ở đó. Quay lại đây để kiểm tra kết quả."));
+        entries.Add("Command.StopKey", new(
+            English: "Esc to stop",
+            Italian: "Esc per interrompere",
+            French: "Échap pour arrêter",
+            German: "Esc zum Stoppen",
+            Spanish: "Esc para interrumpir",
+            Vietnamese: "Esc để dừng"));
+        entries.Add("Command.Stopping", new(
+            English: "Stop requested · waiting for the process to exit",
+            Italian: "Interruzione richiesta · attendo la chiusura del processo",
+            French: "Arrêt demandé · en attente de la fin du processus",
+            German: "Stopp angefordert · warte auf das Prozessende",
+            Spanish: "Interrupción solicitada · esperando que termine el proceso",
+            Vietnamese: "Đã yêu cầu dừng · đang chờ tiến trình kết thúc"));
+        entries.Add("Command.NoOutputYet", new(
+            English: "Running {0} · no output yet",
+            Italian: "In esecuzione da {0} · ancora nessun output",
+            French: "En cours depuis {0} · aucune sortie pour le moment",
+            German: "Läuft seit {0} · bisher keine Ausgabe",
+            Spanish: "En ejecución desde hace {0} · aún sin salida",
+            Vietnamese: "Đã chạy {0} · chưa có đầu ra"));
+        entries.Add("Command.Evidence", new(
+            English: "Observed {0} · {1}",
+            Italian: "Riga rilevata in {0} · {1}",
+            French: "Ligne relevée dans {0} · {1}",
+            German: "Ausgabe in {0} · {1}",
+            Spanish: "Línea observada en {0} · {1}",
+            Vietnamese: "Dòng ghi nhận ở {0} · {1}"));
         entries.Add("Command.Quiet", new(
-            English: "Command still running · {0} · Waiting for new output",
-            Italian: "Comando ancora in esecuzione · {0} · In attesa di nuovo output",
-            French: "Commande toujours en cours · {0} · En attente de nouvelle sortie",
-            German: "Befehl läuft noch · {0} · Warten auf neue Ausgabe",
-            Spanish: "Comando en ejecución · {0} · Esperando nueva salida",
-            Vietnamese: "Lệnh vẫn đang chạy · {0} · Đang chờ đầu ra mới"));
+            English: "Running {0} · last output {1} ago",
+            Italian: "In esecuzione da {0} · ultimo output {1} fa",
+            French: "En cours depuis {0} · dernière sortie il y a {1}",
+            German: "Läuft seit {0} · letzte Ausgabe vor {1}",
+            Spanish: "En ejecución desde hace {0} · última salida hace {1}",
+            Vietnamese: "Đã chạy {0} · lần xuất gần nhất cách đây {1}"));
         entries.Add("Command.OutputTruncated", new(
             English: "The retained output is incomplete; first and last excerpts are used for AI analysis.",
             Italian: "L'output conservato è incompleto; per l'analisi AI vengono usati gli estratti iniziale e finale.",
@@ -240,12 +442,12 @@ internal static partial class UiTextCatalog
             Spanish: "La salida conservada está incompleta; se usan los extractos inicial y final para el análisis de IA.",
             Vietnamese: "Đầu ra được lưu không đầy đủ; phần đầu và cuối được dùng để phân tích AI."));
         entries.Add("Command.Preview", new(
-            English: "COMMAND PREVIEW // AUTHORIZATION REQUIRED",
-            Italian: "ANTEPRIMA COMANDO // AUTORIZZAZIONE RICHIESTA",
-            French: "APERÇU DE LA COMMANDE // AUTORISATION REQUISE",
-            German: "BEFEHLSVORSCHAU // AUTORISIERUNG ERFORDERLICH",
-            Spanish: "VISTA PREVIA DEL COMANDO // AUTORIZACIÓN REQUERIDA",
-            Vietnamese: "XEM TRƯỚC LỆNH // CẦN CẤP QUYỀN"));
+            English: "Command preview",
+            Italian: "Anteprima del comando",
+            French: "Aperçu de la commande",
+            German: "Befehlsvorschau",
+            Spanish: "Vista previa del comando",
+            Vietnamese: "Xem trước lệnh"));
         entries.Add("Command.Risk", new(
             English: "Risk score",
             Italian: "Punteggio rischio",
@@ -316,20 +518,6 @@ internal static partial class UiTextCatalog
             German: "Was möchten Sie tun?",
             Spanish: "¿Qué quieres hacer?",
             Vietnamese: "Bạn muốn làm gì?"));
-        entries.Add("CommandMenu.ContinueHint", new(
-            English: "Want to add a detail or ask another question? We can pick up right here, or stop for now.",
-            Italian: "Vuoi aggiungere un dettaglio o fare un'altra domanda? Possiamo continuare da qui oppure fermarci.",
-            French: "Vous voulez ajouter un détail ou poser une autre question ? Nous pouvons reprendre ici ou nous arrêter pour le moment.",
-            German: "Möchten Sie etwas ergänzen oder noch etwas fragen? Wir können hier weitermachen oder es dabei belassen.",
-            Spanish: "¿Quieres añadir un detalle o hacer otra pregunta? Podemos seguir desde aquí o parar por ahora.",
-            Vietnamese: "Bạn muốn bổ sung chi tiết hay hỏi thêm? Chúng ta có thể tiếp tục từ đây hoặc dừng lại."));
-        entries.Add("CommandMenu.ContinueTitle", new(
-            English: "What next?",
-            Italian: "Come vuoi proseguire?",
-            French: "Et maintenant ?",
-            German: "Wie möchten Sie weitermachen?",
-            Spanish: "¿Cómo quieres seguir?",
-            Vietnamese: "Bạn muốn tiếp tục thế nào?"));
         entries.Add("CommandMenu.DigitHint", new(
             English: "Press a number from 0 to {0}; no Enter needed.",
             Italian: "Premi un numero da 0 a {0}; non serve Invio.",
@@ -337,20 +525,13 @@ internal static partial class UiTextCatalog
             German: "Drücken Sie eine Ziffer von 0 bis {0}; die Eingabetaste ist nicht nötig.",
             Spanish: "Pulsa un número del 0 al {0}; no hace falta pulsar Intro.",
             Vietnamese: "Nhấn một số từ 0 đến {0}; không cần nhấn Enter."));
-        entries.Add("CommandMenu.Finish", new(
-            English: "Finish here",
-            Italian: "Termina qui",
-            French: "Terminer ici",
-            German: "Hier beenden",
-            Spanish: "Terminar aquí",
-            Vietnamese: "Kết thúc tại đây"));
         entries.Add("CommandMenu.Hint", new(
-            English: "Suggested commands won't run on their own. Choose one to see the exact command and its risks before you decide.",
-            Italian: "Nessun comando parte da solo. Scegline uno per vedere il comando esatto e i rischi prima di decidere.",
-            French: "Les commandes suggérées ne se lancent pas seules. Choisissez-en une pour voir la commande exacte et ses risques avant de décider.",
-            German: "Kein vorgeschlagener Befehl startet von selbst. Wählen Sie einen aus, um den genauen Befehl und seine Risiken zu sehen, bevor Sie entscheiden.",
-            Spanish: "Los comandos sugeridos no se ejecutan solos. Elige uno para ver el comando exacto y sus riesgos antes de decidir.",
-            Vietnamese: "Lệnh được gợi ý không tự chạy. Chọn một lệnh để xem nội dung chính xác và rủi ro trước khi quyết định."));
+            English: "Choose a command to review its exact text and risk.",
+            Italian: "Scegli un comando per esaminarne il testo e il rischio.",
+            French: "Choisissez une commande pour examiner son texte exact et son risque.",
+            German: "Wähle einen Befehl, um Wortlaut und Risiko zu prüfen.",
+            Spanish: "Elige un comando para revisar su texto y riesgo.",
+            Vietnamese: "Chọn một lệnh để xem nội dung chính xác và mức rủi ro."));
         entries.Add("CommandMenu.InvalidNumber", new(
             English: "Choose a number from 0 to {0}.",
             Italian: "Scegli un numero da 0 a {0}.",
@@ -372,13 +553,8 @@ internal static partial class UiTextCatalog
             German: "Geben Sie eine Zahl von 0 bis {0} ein und drücken Sie die Eingabetaste.",
             Spanish: "Escribe un número del 0 al {0} y pulsa Intro.",
             Vietnamese: "Nhập một số từ 0 đến {0}, rồi nhấn Enter."));
-        entries.Add("CommandMenu.StartChat", new(
-            English: "Continue chatting",
-            Italian: "Continua in chat",
-            French: "Continuer la discussion",
-            German: "Im Chat weitermachen",
-            Spanish: "Seguir conversando",
-            Vietnamese: "Tiếp tục trò chuyện"));
+        entries.Add("CommandMenu.RunLabel", new(
+            "Run · {0}", "Esegui · {0}", "Exécuter · {0}", "Ausführen · {0}", "Ejecutar · {0}", "Chạy · {0}"));
         entries.Add("CommandMenu.Title", new(
             English: "Suggested next step",
             Italian: "Prossimo passo suggerito",
@@ -401,12 +577,12 @@ internal static partial class UiTextCatalog
             Spanish: "Se detectaron operaciones destructivas, de apagado o de amplio alcance.",
             Vietnamese: "Phát hiện thao tác phá hủy, tắt máy hoặc ảnh hưởng diện rộng."));
         entries.Add("Risk.Description", new(
-            English: "## Local review\n\n- **Detected effect:** {0}\n- **State:** preview only; the command has not run yet.",
-            Italian: "## Valutazione locale\n\n- **Effetto rilevato:** {0}\n- **Stato:** anteprima soltanto; il comando non è ancora stato eseguito.",
-            French: "## Évaluation locale\n\n- **Effet détecté :** {0}\n- **État :** aperçu uniquement ; la commande n'a pas encore été exécutée.",
-            German: "## Lokale Bewertung\n\n- **Erkannte Wirkung:** {0}\n- **Status:** nur Vorschau; der Befehl wurde noch nicht ausgeführt.",
-            Spanish: "## Evaluación local\n\n- **Efecto detectado:** {0}\n- **Estado:** solo vista previa; el comando aún no se ha ejecutado.",
-            Vietnamese: "## Đánh giá cục bộ\n\n- **Tác động phát hiện:** {0}\n- **Trạng thái:** chỉ xem trước; lệnh chưa được thực thi."));
+            English: "{0}\n\nThe command is awaiting approval.",
+            Italian: "{0}\n\nIl comando è in attesa di conferma.",
+            French: "{0}\n\nLa commande attend votre confirmation.",
+            German: "{0}\n\nDer Befehl wartet auf Bestätigung.",
+            Spanish: "{0}\n\nEl comando está pendiente de confirmación.",
+            Vietnamese: "{0}\n\nLệnh đang chờ xác nhận."));
         entries.Add("Risk.High", new(
             English: "File, repository, service, or system-configuration changes were detected.",
             Italian: "Sono state rilevate modifiche a file, repository, servizi o configurazione di sistema.",

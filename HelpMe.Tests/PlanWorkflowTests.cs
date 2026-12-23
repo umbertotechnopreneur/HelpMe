@@ -280,8 +280,8 @@ public sealed class PlanWorkflowTests : IDisposable
         }
 
         /// <summary>The plan workflow does not use AI follow-up strings.</summary>
-        public Task<string?> RunAsync(string sessionId, string command, AppSettings settings, CancellationToken cancellationToken,
-            CommandExecutionMode executionMode = CommandExecutionMode.Confirm) =>
+        public Task<CommandFollowUp?> RunAsync(string sessionId, string command, AppSettings settings, CancellationToken cancellationToken,
+            CommandExecutionMode executionMode = CommandExecutionMode.Confirm, ChatCommandRequest? chat = null) =>
             throw new NotSupportedException();
 
         #endregion

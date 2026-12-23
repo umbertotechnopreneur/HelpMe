@@ -29,14 +29,14 @@ internal static class FullscreenViewport
     #region Methods
 
     /// <summary>Checks whether the active terminal can safely host an interactive alternate-buffer surface.</summary>
-    internal static bool CanUse(IAnsiConsole console)
+    internal static bool CanUse(IAnsiConsole console, int minimumWidth = 60, int minimumHeight = 20)
     {
         ArgumentNullException.ThrowIfNull(console);
 
         return console.Profile.Capabilities.Ansi && console.Profile.Capabilities.AlternateBuffer
             && console.Profile.Capabilities.Interactive && console.Profile.Out.IsTerminal
             && !Console.IsInputRedirected && !Console.IsOutputRedirected
-            && console.Profile.Width >= 60 && console.Profile.Height >= 20;
+            && console.Profile.Width >= minimumWidth && console.Profile.Height >= minimumHeight;
     }
 
     /// <summary>Runs an interaction in the alternate buffer while always restoring the cursor and terminal style.</summary>
@@ -71,7 +71,8 @@ internal static class FullscreenViewport
             if (!previous.HasValue || previous.Value != frame)
             {
                 // The caller is already inside the alternate buffer, so this cannot erase user scrollback.
-                writer.Background(Style.Parse(TerminalTheme.Background).Foreground);
+                if (console.Profile.Supports(ColorSystem.Legacy))
+                    writer.Background(Style.Parse(TerminalTheme.Background).Foreground);
                 writer.EraseInDisplay(2);
             }
 
@@ -100,10 +101,12 @@ internal sealed class FullscreenInput(IAnsiConsole console, ILocalizationService
     #region Methods
 
     /// <summary>Reads one key, repaints on resize, and returns null when a caller-owned deadline expires.</summary>
-    internal ConsoleKeyInfo? ReadKey(Action repaint, DateTimeOffset? deadline = null)
+    internal ConsoleKeyInfo? ReadKey(Action repaint, DateTimeOffset? deadline = null,
+        CancellationToken cancellationToken = default, bool allowEndOfInput = false)
     {
         ArgumentNullException.ThrowIfNull(repaint);
-        var pending = _pendingRead ??= ReadKeyAsync();
+        cancellationToken.ThrowIfCancellationRequested();
+        var pending = _pendingRead ??= ReadKeyAsync(cancellationToken);
         var dimensions = (console.Profile.Width, console.Profile.Height);
 
         while (!pending.IsCompleted)
@@ -115,8 +118,9 @@ internal sealed class FullscreenInput(IAnsiConsole console, ILocalizationService
                 return null;
             }
 
-            Task.WhenAny(pending, Task.Delay(TimeSpan.FromMilliseconds(Math.Min(100, remaining.TotalMilliseconds))))
-                .GetAwaiter().GetResult();
+            Task.WhenAny(pending, Task.Delay(TimeSpan.FromMilliseconds(Math.Min(100, remaining.TotalMilliseconds)),
+                cancellationToken)).GetAwaiter().GetResult();
+            cancellationToken.ThrowIfCancellationRequested();
             var current = (console.Profile.Width, console.Profile.Height);
 
             if (current != dimensions)
@@ -128,8 +132,8 @@ internal sealed class FullscreenInput(IAnsiConsole console, ILocalizationService
 
         _pendingRead = null;
 
-        return pending.GetAwaiter().GetResult()
-            ?? throw new IOException(text.Text("Form.EndOfInput"));
+        var key = pending.GetAwaiter().GetResult();
+        return key.HasValue || allowEndOfInput ? key : throw new IOException(text.Text("Form.EndOfInput"));
     }
 
     /// <summary>Forgets a completed surface's key task before the next independent interaction starts.</summary>
@@ -140,13 +144,13 @@ internal sealed class FullscreenInput(IAnsiConsole console, ILocalizationService
     #region Implementation
 
     /// <summary>Lets each fullscreen view handle Escape while preserving global shutdown cancellation.</summary>
-    private async Task<ConsoleKeyInfo?> ReadKeyAsync()
+    private async Task<ConsoleKeyInfo?> ReadKeyAsync(CancellationToken cancellationToken)
     {
         if (reader is null)
         {
             return console.Input is EscapeAwareConsoleInput wrapped
-                ? await wrapped.ReadRawKeyAsync(true, CancellationToken.None).ConfigureAwait(false)
-                : await console.Input.ReadKeyAsync(true, CancellationToken.None).ConfigureAwait(false);
+                ? await wrapped.ReadRawKeyAsync(true, cancellationToken).ConfigureAwait(false)
+                : await console.Input.ReadKeyAsync(true, cancellationToken).ConfigureAwait(false);
         }
 
         while (true)

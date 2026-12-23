@@ -19,6 +19,7 @@
 
 using HelpMe.Models;
 using HelpMe.Services;
+using HelpMe.Services.Sqlite;
 
 namespace HelpMe.Tests;
 
@@ -28,9 +29,9 @@ public sealed class ThemeSettingsTests
 
     #region Methods
 
-    /// <summary>Upgrades settings that predate themes while preserving all preferences and explicit memories.</summary>
+    /// <summary>Rejects version-two settings while preserving preferences and explicit memories.</summary>
     [Fact]
-    public async Task Database_VersionTwoMigration_AddsCyanAndPreservesExistingData()
+    public async Task Database_VersionTwo_IsRejectedAndPreservesExistingData()
     {
         using var fixture = new RegressionFixture();
         await fixture.Database.InitializeAsync(default);
@@ -43,7 +44,6 @@ public sealed class ThemeSettingsTests
             ReviewCommandsWithAi = false,
             CustomInstruction = "Prefer concise answers."
         }, default);
-        var original = await fixture.Database.LoadSettingsAsync(default);
         await fixture.ScalarAsync("""
             ALTER TABLE app_settings DROP COLUMN theme;
             PRAGMA user_version = 2;
@@ -51,13 +51,10 @@ public sealed class ThemeSettingsTests
             VALUES ($id, 'global', 'Keep this note after upgrading.', 1);
             """, ("$id", Guid.NewGuid().ToString("N")));
 
-        await fixture.Database.InitializeAsync(default);
-        await fixture.Database.InitializeAsync(default);
-        var migrated = await fixture.Database.LoadSettingsAsync(default);
-
-        Assert.Equal(original with { Theme = "cyan" }, migrated);
+        await Assert.ThrowsAsync<UnsupportedDatabaseSchemaException>(() => fixture.Database.InitializeAsync(default));
+        Assert.Equal("fr", await fixture.ScalarAsync("SELECT language FROM app_settings;"));
         Assert.Equal("Keep this note after upgrading.", await fixture.ScalarAsync("SELECT body FROM persistent_memories;"));
-        Assert.Equal(9L, await fixture.ScalarAsync("PRAGMA user_version;"));
+        Assert.Equal(2L, await fixture.ScalarAsync("PRAGMA user_version;"));
     }
 
     /// <summary>Persists a selected theme through reinitialization without changing any unrelated setting.</summary>

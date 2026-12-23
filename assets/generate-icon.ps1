@@ -18,11 +18,11 @@
 
 <#
 .SYNOPSIS
-  Rebuild the HelpMe Windows icon from simple vector geometry.
+  Rebuild the HelpMe Windows icon from the Little CLI Helper master artwork.
 .DESCRIPTION
-  Uses Windows System.Drawing without external packages, images, or fonts.
+  Uses Windows System.Drawing and the checked-in PNG master.
   Writes PNG-backed ICO frames at 16, 24, 32, 48, 64, 128, and 256 pixels.
-  Frames at 128 pixels and above use green phosphor, glow, and subtle scanlines.
+  Preserves the transparent corners in each frame.
   Optional PNG previews must stay in the repository's ignored artifacts directory.
 #>
 [CmdletBinding()]
@@ -51,79 +51,18 @@ if (-not [string]::IsNullOrWhiteSpace($PreviewDirectory)) {
 }
 
 function New-IconFrame {
-    param([Parameter(Mandatory)][int]$Size)
-    $canvas = [Drawing.Bitmap]::new($Size * 4, $Size * 4, [Drawing.Imaging.PixelFormat]::Format32bppArgb)
-    $graphics = [Drawing.Graphics]::FromImage($canvas)
-    $background = [Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(11, 18, 32))
-    $pen = [Drawing.Pen]::new([Drawing.Color]::FromArgb(103, 232, 249), [single]2.2)
-    $matrixStyle = $Size -ge 128
-    if ($matrixStyle) {
-        $background.Color = [Drawing.Color]::FromArgb(2, 8, 5)
-        $pen.Color = [Drawing.Color]::FromArgb(104, 255, 144)
-    }
-    $tile = [Drawing.Drawing2D.GraphicsPath]::new()
-    $letters = [Drawing.Drawing2D.GraphicsPath]::new()
+    param(
+        [Parameter(Mandatory)][Drawing.Bitmap]$Master,
+        [Parameter(Mandatory)][int]$Size
+    )
     $bitmap = [Drawing.Bitmap]::new($Size, $Size, [Drawing.Imaging.PixelFormat]::Format32bppArgb)
     $output = [Drawing.Graphics]::FromImage($bitmap)
     $stream = [IO.MemoryStream]::new()
     try {
-        $graphics.Clear([Drawing.Color]::Transparent)
-        $graphics.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
-        $graphics.ScaleTransform([single]($Size / 8), [single]($Size / 8))
-        $tile.AddArc([single]0, [single]0, [single]8, [single]8, [single]180, [single]90)
-        $tile.AddArc([single]24, [single]0, [single]8, [single]8, [single]270, [single]90)
-        $tile.AddArc([single]24, [single]24, [single]8, [single]8, [single]0, [single]90)
-        $tile.AddArc([single]0, [single]24, [single]8, [single]8, [single]90, [single]90)
-        $tile.CloseFigure()
-        $graphics.FillPath($background, $tile)
-
-        # Lowercase h and m use the same rounded terminal strokes at every resolution.
-        $pen.StartCap = [Drawing.Drawing2D.LineCap]::Round
-        $pen.EndCap = [Drawing.Drawing2D.LineCap]::Round
-        $pen.LineJoin = [Drawing.Drawing2D.LineJoin]::Round
-        $letters.AddLine([single]4, [single]9, [single]4, [single]22)
-        $letters.StartFigure()
-        $letters.AddBezier([single]4, [single]17, [single]4, [single]13, [single]10, [single]13, [single]10, [single]17)
-        $letters.AddLine([single]10, [single]17, [single]10, [single]22)
-        $letters.StartFigure()
-        $letters.AddLine([single]14, [single]15, [single]14, [single]22)
-        $letters.StartFigure()
-        $letters.AddBezier([single]14, [single]17, [single]14, [single]14, [single]18, [single]14, [single]18, [single]17)
-        $letters.AddLine([single]18, [single]17, [single]18, [single]22)
-        $letters.StartFigure()
-        $letters.AddBezier([single]18, [single]17, [single]18, [single]14, [single]22, [single]14, [single]22, [single]17)
-        $letters.AddLine([single]22, [single]17, [single]22, [single]22)
-        $letters.StartFigure()
-        $letters.AddLine([single]26, [single]22, [single]29, [single]22)
-        if ($matrixStyle) {
-            $graphics.SetClip($tile)
-            foreach ($layer in @(@{ Width = 6.6; Alpha = 6 }, @{ Width = 5.0; Alpha = 10 }, @{ Width = 3.8; Alpha = 18 }, @{ Width = 2.8; Alpha = 28 })) {
-                $glow = [Drawing.Pen]$pen.Clone()
-                try {
-                    $glow.Color = [Drawing.Color]::FromArgb($layer.Alpha, 40, 255, 95)
-                    $glow.Width = [single]$layer.Width
-                    $graphics.DrawPath($glow, $letters)
-                }
-                finally { $glow.Dispose() }
-            }
-        }
-        $graphics.DrawPath($pen, $letters)
-        if ($matrixStyle) {
-            # Fixed three-pixel spacing gives the larger frames a restrained CRT texture.
-            $scanline = [Drawing.Pen]::new([Drawing.Color]::FromArgb(48, 0, 5, 1), [single](22.4 / $Size))
-            try {
-                for ($scanY = 0.0; $scanY -lt 32; $scanY += 96.0 / $Size) {
-                    $graphics.DrawLine($scanline, [single]0, [single]$scanY, [single]32, [single]$scanY)
-                }
-            }
-            finally { $scanline.Dispose() }
-            $graphics.ResetClip()
-        }
-
         $output.CompositingMode = [Drawing.Drawing2D.CompositingMode]::SourceCopy
         $output.InterpolationMode = [Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
         $output.PixelOffsetMode = [Drawing.Drawing2D.PixelOffsetMode]::HighQuality
-        $output.DrawImage($canvas, [Drawing.Rectangle]::new(0, 0, $Size, $Size))
+        $output.DrawImage($Master, [Drawing.Rectangle]::new(0, 0, $Size, $Size))
         $bitmap.Save($stream, [Drawing.Imaging.ImageFormat]::Png)
         return ,$stream.ToArray()
     }
@@ -131,22 +70,23 @@ function New-IconFrame {
         $stream.Dispose()
         $output.Dispose()
         $bitmap.Dispose()
-        $letters.Dispose()
-        $tile.Dispose()
-        $pen.Dispose()
-        $background.Dispose()
-        $graphics.Dispose()
-        $canvas.Dispose()
     }
 }
 
 $sizes = @(16, 24, 32, 48, 64, 128, 256)
 $frames = [Collections.Generic.List[byte[]]]::new()
-foreach ($size in $sizes) {
-    $frame = New-IconFrame $size
-    $frames.Add($frame)
-    if ($null -ne $previewRoot) { [IO.File]::WriteAllBytes((Join-Path $previewRoot "HelpMe-$size.png"), $frame) }
+$master = [Drawing.Bitmap]::new((Join-Path $PSScriptRoot 'little-cli-helper-icon.png'))
+try {
+    if ($master.Width -ne $master.Height -or $master.Width -lt 256) {
+        throw 'The icon master must be a square PNG with sides of at least 256 pixels.'
+    }
+    foreach ($size in $sizes) {
+        $frame = New-IconFrame -Master $master -Size $size
+        $frames.Add($frame)
+        if ($null -ne $previewRoot) { [IO.File]::WriteAllBytes((Join-Path $previewRoot "HelpMe-$size.png"), $frame) }
+    }
 }
+finally { $master.Dispose() }
 
 $iconPath = Join-Path $PSScriptRoot 'HelpMe.ico'
 $iconStream = [IO.MemoryStream]::new()

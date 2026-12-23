@@ -4,6 +4,10 @@ Your settings, saved notes, and chat history are stored on your machine. To answ
 
 This page explains what is stored, what is sent, and what clearing a conversation actually removes.
 
+## Crash reports
+
+If HelpMe terminates unexpectedly, it tries to send a minimal crash report to Sentry. Reporting is on by default. Set `VIBEWARE_ERROR_REPORTING=off` to turn it off. Reports contain the time, app version, operating system, processor architecture, error type and selected method names. They do not include exception messages, commands, notes, conversations, API keys or full file paths. Sentry receives the network request, which can expose its source IP address to the service provider.
+
 ## What stays on your machine
 
 HelpMe saves data in your operating system's local app-data folder. Run `hm --status` to see the exact paths. You can choose a different folder with `HELPME_DATA_DIR`.
@@ -16,7 +20,7 @@ Local data includes:
 - A SQLite database with questions, answers, usage, sessions, commands, and activity history.
 - Notes you save with `/remember`, in the same database.
 - Saved OpenAI prices and, if you use an admin key, organization cost records.
-- Diagnostic logs, started fresh each day, with up to 14 files kept.
+- Diagnostic logs, started fresh each day, with up to seven files kept.
 - The app's YAML instruction files, kept beside the executable.
 
 Questions and activity history stay until you remove the HelpMe database or data folder. Closing `hm` or using `/clear` stops recent messages from being included in the next question. It doesn't delete saved notes or local history.
@@ -37,7 +41,7 @@ The app rejects notes that contain secrets it recognizes. It checks saved notes 
 - It won't accept keys as command arguments or save them in settings, SQLite, or logs.
 - On Windows, entered keys are stored in Windows Credential Manager for your account on this computer. They are available immediately and in future sessions, without restarting the terminal. Existing environment variables are not deleted or rewritten.
 - During the welcome, your key appears only as dots. A candidate key is held temporarily in memory for verification and saved only after OpenAI accepts the test request. Keys are never sent to the app's author.
-- On Linux and macOS, a key entered in setup lasts only for the open app. Setup explains how to use your shell or secret manager for later sessions.
+- On Linux, a key entered in setup lasts only for the open app. Setup explains how to use your shell or secret manager for later sessions.
 - Keys used to connect to OpenAI go in the request's authorization header, separately from the text sent to the model.
 - Before saving history, the app removes recognizable secrets such as OpenAI keys, bearer tokens, and values assigned to common credential names.
 
@@ -57,12 +61,18 @@ file paths. These diagnostic events do not include API keys, nicknames, command
 arguments, or conversation text.
 
 Run `hm --prepare-logs` to create a support ZIP on your desktop. It contains a
-limited machine summary, a contents note, and the available daily logs after a
+limited machine summary, a contents note, and up to seven recent logs after a
 second secret and personal-path redaction pass. Each log contributes at most its
 most recent 4 MiB. The ZIP excludes the database, conversations, memories,
 environment values, API keys, user and computer names, network addresses, and a
 personal-file inventory. HelpMe does not upload or email the ZIP. Inspect it
 before attaching it to a support email.
+
+In [About](CLI_REFERENCE.md#about-helpme), press `L` to review the technical fields before
+creating a ZIP. This route leaves logs out unless you choose to include them with
+`R`. Press Esc to cancel, or `S` to save under the local HelpMe data directory.
+Only `E` opens your email client. The draft may have the ZIP attached.
+Inspect the file before deciding whether to send it.
 
 The filter can't catch everything. Don't paste secrets into questions or commands.
 
@@ -132,6 +142,8 @@ Cancel the command or leave chat instead of sending output that should remain lo
 By default HelpMe contacts only:
 
 - `https://api.openai.com/v1/responses` for AI requests;
+- Sentry for the minimal crash reports described above, unless reporting is disabled;
+- GitHub for the portrait asset only when you invoke the optional portrait command and it is not already cached;
 - the official OpenAI developer pricing document for daily price refresh;
 - the OpenAI organization Costs API when an admin key is available and costs are being refreshed.
 

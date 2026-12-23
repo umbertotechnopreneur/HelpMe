@@ -31,10 +31,11 @@ internal static class TerminalDisclosure
 
     /// <summary>Retains the full local result and renders it inline unless an accessible details viewer is available.</summary>
     internal static void Write(IAnsiConsole console, ILocalizationService text, TerminalTurnKind kind,
-        string title, IRenderable content, int characters, bool collapse = true, bool deferReview = false)
+        string title, IRenderable content, int characters, bool collapse = true, bool deferReview = false,
+        int? detailLines = null)
     {
         var history = TerminalSession.For(console).History;
-        var retained = history.Add(kind, title, content, characters, hasDetails: collapse);
+        var retained = history.Add(kind, title, content, characters, hasDetails: collapse, detailLines: detailLines);
 
         if (!collapse || !retained || !FullscreenViewport.CanUse(console))
         {
@@ -44,10 +45,16 @@ internal static class TerminalDisclosure
             return;
         }
 
-        console.MarkupLine($"[{TerminalTheme.Info}]▸ {Markup.Escape(text.Text("Terminal.DetailsAvailable"))}[/]");
+        console.MarkupLine($"[{TerminalTheme.Info}]{Markup.Escape(Hint(text, title, detailLines))}[/]");
 
         if (!deferReview) Review(console, text);
     }
+
+    /// <summary>Names the expandable result and gives its actual logical line count when known.</summary>
+    internal static string Hint(ILocalizationService text, string title, int? lines = null) =>
+        lines is { } count
+            ? text.Text("Terminal.DetailsWithLines", TerminalText.Safe(title), count)
+            : text.Text("Terminal.DetailsAvailable", TerminalText.Safe(title));
 
     #endregion
 

@@ -17,7 +17,9 @@
  * VBWR E */
 
 
+using HelpMe.Models;
 using HelpMe.Services;
+using Spectre.Console;
 
 namespace HelpMe.Views;
 
@@ -27,7 +29,6 @@ internal sealed class TerminalPromptBar(
     ShellRuntimeStatus? status,
     bool showBorders = true,
     bool showStatus = true,
-    bool showBreakdown = true,
     TerminalSession? session = null)
 {
 
@@ -41,19 +42,74 @@ internal sealed class TerminalPromptBar(
 
         if (showBorders) rows.Add(ThemeSeparator.Markup(width));
 
-        if (showStatus) rows.AddRange(new TerminalSessionStrip(text, status, session).Rows(width, showBreakdown));
+        if (showStatus && status is { ActiveContextTokens: { } used, ContextBudgetTokens: > 0 }
+            && used >= status.ContextBudgetTokens * 0.8)
+        {
+            rows.AddRange(new TerminalSessionStrip(text, status, session).Rows(width, showBreakdown: false));
+        }
 
         rows.AddRange(TrialNotice.Rows(text, session?.License?.Invoke(), width));
 
         return rows;
     }
 
-    /// <summary>Returns an optional bottom separator without enclosing the conversation in a card.</summary>
-    internal IReadOnlyList<string> Footer(int width)
+    /// <summary>Aligns the complete shell status to the right when it fits beside the primary content.</summary>
+    internal string TopLine(string primary, int width, bool unicode, bool centered = false, bool includeStatus = true)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        var plain = Markup.Remove(primary);
+        var primaryWidth = TerminalText.Width(plain);
+        if (primaryWidth > width)
+            return $"[{TerminalTheme.Muted}]{Markup.Escape(TerminalText.Clip(plain, width))}[/]";
 
-        return showBorders ? [ThemeSeparator.Markup(width)] : [];
+        var offset = centered && primaryWidth > 0 ? (width - primaryWidth) / 2 : 0;
+        var left = new string(' ', offset) + primary;
+        var available = width - offset - primaryWidth;
+        var right = includeStatus ? ShellStatus(available - (primaryWidth > 0 ? 2 : 0), unicode) : null;
+        return right is null ? left : left + new string(' ', available - TerminalText.Width(Markup.Remove(right))) + right;
+    }
+
+    /// <summary>Fits the shell, working directory, and execution mode as one indivisible group.</summary>
+    internal string? ShellStatus(int width, bool unicode)
+    {
+        if (status is null || session is null || !showStatus || width <= 0) return null;
+        var windows = OperatingSystem.IsWindows();
+        var logo = session.Options.NoEmoji || !unicode ? string.Empty : session.Options.NerdFont
+            ? (windows ? "\uf17a " : "\uf17c ") : (windows ? "⊞ " : "🐧 ");
+        var shell = text.Text("Shell." + status.ActiveShell);
+        var shellLogo = unicode && !session.Options.NoEmoji && session.Options.NerdFont
+            ? status.ActiveShell switch
+            {
+                CommandShell.Bash => "\ue760 ",
+                CommandShell.PowerShell => "\ue86c ",
+                CommandShell.Cmd => "\uf489 ",
+                _ => string.Empty
+            }
+            : string.Empty;
+        var separator = unicode ? " · " : " / ";
+        var row = $"[bold {TerminalTheme.Accent}]{Markup.Escape(logo + shellLogo + shell)}[/]";
+        if (status.WorkingDirectory is { } directory)
+        {
+            var path = TerminalText.Safe(directory).Replace('\n', ' ');
+            var mode = status.ActiveShell is CommandShell.Cmd or CommandShell.Auto ? string.Empty
+                : text.Text(status.ExecutionMode == CommandExecutionMode.Direct ? "Chat.ModeAuto" : "Chat.ModeAsk");
+            var modeStyle = status.ExecutionMode == CommandExecutionMode.Direct ? TerminalTheme.Warning : TerminalTheme.Primary;
+            row += $"{separator}[{TerminalTheme.Muted}]{Markup.Escape(path)}[/]";
+            if (mode.Length > 0)
+                row += $"{separator}[bold {modeStyle}]{Markup.Escape(mode)}[/]";
+        }
+        return TerminalText.Width(Markup.Remove(row)) <= width ? row : null;
+    }
+
+    /// <summary>Shows the current conversational goal independently of shell status.</summary>
+    internal string? GoalLine(int width)
+    {
+        if (!showStatus || status?.Goal is not { } goal) return null;
+
+        var label = text.Text("Chat.GoalLabel") + ":";
+        var value = TerminalText.Clip(goal, width - TerminalText.Width(label) - 1);
+        var rowLabel = $"[bold {TerminalTheme.Accent}]{Markup.Escape(TerminalText.Clip(label, width))}[/]";
+        return value.Length == 0 ? rowLabel : $"{rowLabel} [{TerminalTheme.Primary}]{Markup.Escape(value)}[/]";
     }
 
     #endregion

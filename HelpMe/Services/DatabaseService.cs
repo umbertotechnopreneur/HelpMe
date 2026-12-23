@@ -16,6 +16,7 @@
  *
  * VBWR E */
 
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 using HelpMe.Infrastructure;
@@ -24,70 +25,9 @@ using HelpMe.Services.Sqlite;
 
 namespace HelpMe.Services;
 
-/// <summary>Persists settings, session accounting, audit events, and cached provider pricing.</summary>
-public interface IDatabaseService
-{
-    #region Methods
-
-    /// <summary>Creates or migrates the local database schema before use.</summary>
-    Task InitializeAsync(CancellationToken cancellationToken);
-
-    /// <summary>Resets the local database using the supported reset workflow.</summary>
-    Task ResetAsync(CancellationToken cancellationToken);
-
-    /// <summary>Loads persisted application settings from the local database.</summary>
-    Task<AppSettings> LoadSettingsAsync(CancellationToken cancellationToken);
-
-    /// <summary>Saves validated application settings to the local database.</summary>
-    Task SaveSettingsAsync(AppSettings settings, CancellationToken cancellationToken);
-
-    /// <summary>Appends provider request accounting and response metadata.</summary>
-    Task AppendAiRequestAsync(AiRequestLog request, CancellationToken cancellationToken);
-
-    /// <summary>Replaces cached model prices for the specified provider.</summary>
-    Task ReplaceModelPricesAsync(string provider, IReadOnlyList<AiModelPrice> prices, CancellationToken cancellationToken);
-
-    /// <summary>Lists cached model prices for the specified provider.</summary>
-    Task<IReadOnlyList<AiModelPrice>> ListModelPricesAsync(string provider, CancellationToken cancellationToken);
-
-    /// <summary>Finds the cached price for a provider and model.</summary>
-    Task<AiModelPrice?> FindModelPriceAsync(string provider, string model, long inputTokens, CancellationToken cancellationToken);
-
-    /// <summary>Returns the most recent successful model-price synchronization time.</summary>
-    Task<DateTimeOffset?> GetLatestModelPriceSyncAsync(string provider, CancellationToken cancellationToken);
-
-    /// <summary>Replaces cached organization costs with the supplied provider data.</summary>
-    Task ReplaceOrganizationCostsAsync(DateTimeOffset from, DateTimeOffset to, IReadOnlyList<OrganizationCost> costs, CancellationToken cancellationToken);
-
-    /// <summary>Returns the most recent organization-cost synchronization time.</summary>
-    Task<DateTimeOffset?> GetLastOrganizationCostSyncAsync(CancellationToken cancellationToken);
-
-    /// <summary>Summarizes recorded provider requests over the requested period.</summary>
-    Task<AiRequestSummary> GetAiRequestSummaryAsync(CancellationToken cancellationToken);
-
-    /// <summary>Returns typed token usage and cost accounting for a session.</summary>
-    Task<AiSessionAccounting> GetSessionAccountingAsync(string sessionId, CancellationToken cancellationToken);
-
-    /// <summary>Returns cached organization costs for the current month.</summary>
-    Task<decimal?> GetOrganizationCostCurrentMonthAsync(CancellationToken cancellationToken);
-
-    /// <summary>Creates the AI session ledger entry if it does not already exist.</summary>
-    Task EnsureAiSessionAsync(AiSessionRecord session, CancellationToken cancellationToken);
-
-    /// <summary>Records completion of the AI session ledger entry.</summary>
-    Task CloseAiSessionAsync(string sessionId, string status, DateTimeOffset endedAt, CancellationToken cancellationToken);
-
-    /// <summary>Appends an event to the AI session ledger.</summary>
-    Task AppendAiSessionEventAsync(AiSessionEventRecord sessionEvent, CancellationToken cancellationToken);
-
-    /// <summary>Appends a sanitized activity entry to the local audit ledger.</summary>
-    Task AppendActivityAuditAsync(ActivityAuditRecord audit, CancellationToken cancellationToken);
-
-    #endregion
-}
-
 /// <summary>Owns SQLite initialization and the application's typed local data access operations.</summary>
-public sealed class SqliteDatabaseService : IDatabaseService
+public sealed partial class SqliteDatabaseService : IDatabaseLifecycle, ISettingsStore, IProviderUsageStore,
+    IPricingStore, IActivityAuditStore, IConversationHistoryStore
 {
     #region Fields
 
@@ -108,6 +48,7 @@ public sealed class SqliteDatabaseService : IDatabaseService
     private readonly ILogger<SqliteDatabaseService> _logger;
     private readonly IPromptInjectionProtectionService _promptProtection;
     private readonly ISensitiveDataRedactor _redactor;
+    private readonly SkillsAndMemoryStore _features;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     #endregion
@@ -119,13 +60,15 @@ public sealed class SqliteDatabaseService : IDatabaseService
         AppPaths paths,
         ILogger<SqliteDatabaseService> logger,
         IPromptInjectionProtectionService promptProtection,
-        ISensitiveDataRedactor redactor)
+        ISensitiveDataRedactor redactor,
+        SkillsAndMemoryStore features)
     {
         ArgumentNullException.ThrowIfNull(paths);
         _databasePath = paths.DatabasePath;
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _promptProtection = promptProtection ?? throw new ArgumentNullException(nameof(promptProtection));
         _redactor = redactor ?? throw new ArgumentNullException(nameof(redactor));
+        _features = features ?? throw new ArgumentNullException(nameof(features));
         _connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = paths.DatabasePath,
@@ -146,18 +89,8 @@ public sealed class SqliteDatabaseService : IDatabaseService
         try
         {
             await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
-            var currentVersion = await ReadSchemaVersionAsync(connection, cancellationToken).ConfigureAwait(false);
-            if (currentVersion is < 0 or > SqliteSchema.Version)
-            {
-                throw new InvalidOperationException($"Unsupported HelpMe database schema version '{currentVersion}'.");
-            }
-
+            await InitializeSchemaAsync(connection, cancellationToken).ConfigureAwait(false);
             await EnableWriteAheadLoggingAsync(connection, cancellationToken).ConfigureAwait(false);
-
-            await EnsureCurrentSchemaAsync(
-                connection,
-                currentVersion,
-                cancellationToken).ConfigureAwait(false);
 
             _logger.LogInformation("SQLite database initialized. SchemaVersion={SchemaVersion}", SqliteSchema.Version);
         }
@@ -202,7 +135,7 @@ public sealed class SqliteDatabaseService : IDatabaseService
                    prompt_caching_enabled, max_conversation_turns, max_message_characters,
                    max_context_percent, max_command_output_characters, command_timeout_seconds,
                    endpoint, api_key_variable, admin_key_variable, updated_unix, context_token_budget, theme, preferred_name, direct_mode_enabled,
-                   show_session_summary_during_work, script_language, command_shell
+                   show_session_summary_during_work, script_language, command_shell, use_nerd_font_icons, assistant_name
             FROM app_settings
             WHERE id = 1;
             """;
@@ -239,7 +172,9 @@ public sealed class SqliteDatabaseService : IDatabaseService
             DirectModeEnabled = reader.GetInt32(22) == 1,
             ShowSessionSummaryDuringWork = reader.GetInt32(23) == 1,
             ScriptLanguage = ScriptLanguageCatalog.ParseStorageValue(reader.GetString(24)),
-            PreferredCommandShell = CommandShellResolver.Parse(reader.GetString(25))
+            PreferredCommandShell = CommandShellResolver.Parse(reader.GetString(25)),
+            UseNerdFontIcons = reader.GetInt32(26) == 1,
+            AssistantName = AssistantNamePolicy.Normalize(reader.GetString(27), _redactor)
         };
         var normalizedPreamble = _promptProtection.Protect(settings.CustomInstruction).SanitizedText;
         var safePreamble = _redactor.Redact(normalizedPreamble);
@@ -256,10 +191,18 @@ public sealed class SqliteDatabaseService : IDatabaseService
     }
 
     /// <summary>Validates and atomically updates the singleton application settings record.</summary>
-    public async Task SaveSettingsAsync(AppSettings settings, CancellationToken cancellationToken)
+    public Task SaveSettingsAsync(AppSettings settings, CancellationToken cancellationToken) =>
+        SaveSetupAsync(settings, null, cancellationToken);
+
+    /// <summary>Commits settings, feature approvals, and any reviewed learning purge as one SQLite write.</summary>
+    public async Task SaveSetupAsync(AppSettings settings, SettingsFeatureChanges? features, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        settings = settings with { PreferredName = PreferredNamePolicy.Normalize(settings.PreferredName, _redactor) };
+        settings = settings with
+        {
+            PreferredName = PreferredNamePolicy.Normalize(settings.PreferredName, _redactor),
+            AssistantName = AssistantNamePolicy.Normalize(settings.AssistantName, _redactor)
+        };
         ValidateSettings(settings);
         var protectedPreamble = _promptProtection.Protect(settings.CustomInstruction);
 
@@ -267,13 +210,21 @@ public sealed class SqliteDatabaseService : IDatabaseService
         try
         {
             await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var transaction = connection.BeginTransaction();
+            if (features is not null)
+            {
+                await _features.ApplyFeatureChangesAsync(connection, transaction, features, cancellationToken).ConfigureAwait(false);
+            }
+
             await using var command = connection.CreateCommand();
+            command.Transaction = transaction;
             command.CommandText = """
                 UPDATE app_settings
                 SET setup_completed = $setupCompleted,
                     language = $language,
                     theme = $theme,
                     preferred_name = $preferredName,
+                    assistant_name = $assistantName,
                     ai_enabled = $aiEnabled,
                     model = $model,
                     reasoning_effort = $reasoning,
@@ -283,6 +234,7 @@ public sealed class SqliteDatabaseService : IDatabaseService
                     review_commands_with_ai = $reviewCommandsWithAi,
                     direct_mode_enabled = $directModeEnabled,
                     show_session_summary_during_work = $showSessionSummaryDuringWork,
+                    use_nerd_font_icons = $useNerdFontIcons,
                     script_language = $scriptLanguage,
                     command_shell = $commandShell,
                     prompt_caching_enabled = $promptCachingEnabled,
@@ -302,6 +254,7 @@ public sealed class SqliteDatabaseService : IDatabaseService
             command.Parameters.AddWithValue("$language", settings.Language);
             command.Parameters.AddWithValue("$theme", settings.Theme);
             command.Parameters.AddWithValue("$preferredName", settings.PreferredName);
+            command.Parameters.AddWithValue("$assistantName", settings.AssistantName);
             command.Parameters.AddWithValue("$aiEnabled", settings.AiEnabled ? 1 : 0);
             command.Parameters.AddWithValue("$model", settings.Model);
             command.Parameters.AddWithValue("$reasoning", settings.ReasoningEffort);
@@ -311,6 +264,7 @@ public sealed class SqliteDatabaseService : IDatabaseService
             command.Parameters.AddWithValue("$reviewCommandsWithAi", settings.ReviewCommandsWithAi ? 1 : 0);
             command.Parameters.AddWithValue("$directModeEnabled", settings.DirectModeEnabled ? 1 : 0);
             command.Parameters.AddWithValue("$showSessionSummaryDuringWork", settings.ShowSessionSummaryDuringWork ? 1 : 0);
+            command.Parameters.AddWithValue("$useNerdFontIcons", settings.UseNerdFontIcons ? 1 : 0);
             command.Parameters.AddWithValue("$scriptLanguage", ScriptLanguageCatalog.ToStorageValue(settings.ScriptLanguage));
             command.Parameters.AddWithValue("$commandShell", CommandShellResolver.ToStorageValue(settings.PreferredCommandShell));
             command.Parameters.AddWithValue("$promptCachingEnabled", settings.PromptCachingEnabled ? 1 : 0);
@@ -328,6 +282,34 @@ public sealed class SqliteDatabaseService : IDatabaseService
             {
                 throw new InvalidOperationException("HelpMe settings update did not affect the expected row.");
             }
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Writes both chat defaults atomically while preserving unrelated settings.</summary>
+    public async Task UpdateChatPreferencesAsync(bool? showSummary, bool? direct, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                UPDATE app_settings
+                SET show_session_summary_during_work = COALESCE($summary, show_session_summary_during_work),
+                    direct_mode_enabled = COALESCE($direct, direct_mode_enabled),
+                    updated_unix = $updated
+                WHERE id = 1;
+                """;
+            command.Parameters.AddWithValue("$summary", (object?)showSummary ?? DBNull.Value);
+            command.Parameters.AddWithValue("$direct", (object?)direct ?? DBNull.Value);
+            command.Parameters.AddWithValue("$updated", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            if (await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) != 1)
+                throw new InvalidOperationException("HelpMe settings row was unavailable.");
         }
         finally
         {
@@ -627,6 +609,25 @@ public sealed class SqliteDatabaseService : IDatabaseService
             reader.GetInt64(7) == 0 ? FromMicroUsd(reader.GetInt64(6)) : null);
     }
 
+    /// <summary>Reads only aggregate outcomes from the authorization and command-output ledgers.</summary>
+    public async Task<SessionCommandCounts> GetSessionCommandCountsAsync(string sessionId, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT COUNT(*) FILTER (WHERE event_type != 'command_interrupted' AND COALESCE(json_extract(payload_json, '$.Cancelled'), 0) = 0),
+                   COUNT(*) FILTER (WHERE event_type = 'command_interrupted' OR json_extract(payload_json, '$.Cancelled') = 1) +
+                   (SELECT COUNT(*) FROM activity_audit
+                    WHERE session_id = $session AND activity_type = 'command_authorization' AND outcome = 'denied')
+            FROM ai_session_events WHERE session_id = $session AND event_type IN ('command_output', 'command_completed', 'command_interrupted');
+            """;
+        command.Parameters.AddWithValue("$session", sessionId);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+        return new SessionCommandCounts(reader.GetInt64(0), reader.GetInt64(1));
+    }
+
     /// <summary>Aggregates downloaded organization cost buckets for the current local month.</summary>
     public async Task<decimal?> GetOrganizationCostCurrentMonthAsync(CancellationToken cancellationToken)
     {
@@ -702,7 +703,12 @@ public sealed class SqliteDatabaseService : IDatabaseService
     }
 
     /// <summary>Appends one ordered, JSON-backed prompt, response, command, or error event to a session.</summary>
-    public async Task AppendAiSessionEventAsync(AiSessionEventRecord sessionEvent, CancellationToken cancellationToken)
+    public Task AppendAiSessionEventAsync(AiSessionEventRecord sessionEvent, CancellationToken cancellationToken) =>
+        WriteSessionEventAsync(sessionEvent, cancellationToken);
+
+    /// <summary>Writes the audit event and any corresponding typed history record atomically.</summary>
+    private async Task WriteSessionEventAsync(AiSessionEventRecord sessionEvent, CancellationToken cancellationToken,
+        Func<SqliteConnection, SqliteTransaction, Task>? writeHistory = null)
     {
         ArgumentNullException.ThrowIfNull(sessionEvent);
         ValidateJson(sessionEvent.PayloadJson, nameof(sessionEvent.PayloadJson));
@@ -710,7 +716,9 @@ public sealed class SqliteDatabaseService : IDatabaseService
         try
         {
             await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var transaction = writeHistory is null ? null : connection.BeginTransaction();
             await using var command = connection.CreateCommand();
+            command.Transaction = transaction;
             command.CommandText = """
                 INSERT INTO ai_session_events (
                     id, session_id, sequence, occurred_unix, event_type, payload_json)
@@ -725,6 +733,11 @@ public sealed class SqliteDatabaseService : IDatabaseService
             command.Parameters.AddWithValue("$eventType", sessionEvent.EventType);
             command.Parameters.AddWithValue("$payload", sessionEvent.PayloadJson);
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            if (transaction is not null)
+            {
+                await writeHistory!(connection, transaction).ConfigureAwait(false);
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
         }
         finally
         {
@@ -789,9 +802,11 @@ public sealed class SqliteDatabaseService : IDatabaseService
     }
 
     /// <summary>Reads the schema marker before any initialization DDL can alter the database.</summary>
-    private static async Task<int> ReadSchemaVersionAsync(SqliteConnection connection, CancellationToken cancellationToken)
+    private static async Task<int> ReadSchemaVersionAsync(SqliteConnection connection, CancellationToken cancellationToken,
+        SqliteTransaction? transaction = null)
     {
         await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = "PRAGMA user_version;";
         return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false));
     }
@@ -806,233 +821,40 @@ public sealed class SqliteDatabaseService : IDatabaseService
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Atomically reapplies idempotent schema objects, seeds settings, and versions a new database.</summary>
-    private static async Task EnsureCurrentSchemaAsync(
-        SqliteConnection connection,
-        int currentVersion,
-        CancellationToken cancellationToken)
+    /// <summary>Creates the current schema only in an empty database and rejects unsupported databases.</summary>
+    private static async Task InitializeSchemaAsync(SqliteConnection connection, CancellationToken cancellationToken)
     {
+        var currentVersion = await ReadSchemaVersionAsync(connection, cancellationToken).ConfigureAwait(false);
+        if (currentVersion == SqliteSchema.Version) return;
+        RejectUnsupportedVersion(currentVersion);
+
         await using var transaction = connection.BeginTransaction();
-        try
-        {
-            await CreateSchemaAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
-            if (currentVersion < 2)
-            {
-                await EnsureContextBudgetColumnAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
-            }
-            if (currentVersion < 3)
-            {
-                await EnsureThemeColumnAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
-            }
-            await EnsurePreferredNameColumnAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
-            if (currentVersion < 5)
-            {
-                await EnsureDirectModeColumnAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
-            }
-            if (currentVersion < 6)
-            {
-                await EnsureSessionSummaryColumnAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
-            }
-            if (currentVersion < 7)
-            {
-                await EnsureScriptLanguageColumnAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
-            }
-            await EnsureGlobalSkillsSettingsScopeAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
-            if (currentVersion < 9)
-            {
-                await EnsureCommandShellColumnAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
-            }
-            await EnsureLegacySkillsSettingsAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
-            await EnsureDefaultSettingsAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
-            if (currentVersion != SqliteSchema.Version)
-            {
-                await SetSchemaVersionAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
-            }
+        // Another process may have initialized the file while we waited for the write lock.
+        currentVersion = await ReadSchemaVersionAsync(connection, cancellationToken, transaction).ConfigureAwait(false);
+        if (currentVersion == SqliteSchema.Version) return;
+        RejectUnsupportedVersion(currentVersion);
 
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch
-        {
-            await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-            throw;
-        }
-    }
-
-    /// <summary>Adds the context setting to legacy databases while preserving their existing preferences and history.</summary>
-    private static async Task EnsureContextBudgetColumnAsync(
-        SqliteConnection connection,
-        SqliteTransaction transaction,
-        CancellationToken cancellationToken)
-    {
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = "SELECT COUNT(*) FROM pragma_table_info('app_settings') WHERE name = 'context_token_budget';";
-        if (Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false)) == 0)
+        command.CommandText = "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*');";
+        if (Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false)) != 0)
         {
-            command.CommandText = """
-                ALTER TABLE app_settings ADD COLUMN context_token_budget INTEGER NOT NULL DEFAULT 16000
-                    CHECK (context_token_budget BETWEEN 4000 AND 200000);
-                """;
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            throw new UnsupportedDatabaseSchemaException(currentVersion, SqliteSchema.Version);
         }
+
+        await CreateSchemaAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
+        await InsertDefaultSettingsAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
+        await SetSchemaVersionAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Adds the saved theme choice to older databases without changing existing preferences.</summary>
-    private static async Task EnsureThemeColumnAsync(
-        SqliteConnection connection,
-        SqliteTransaction transaction,
-        CancellationToken cancellationToken)
+    /// <summary>Rejects any version other than the uninitialized marker before applying schema changes.</summary>
+    private static void RejectUnsupportedVersion(int version)
     {
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = "SELECT COUNT(*) FROM pragma_table_info('app_settings') WHERE name = 'theme';";
-        if (Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false)) == 0)
+        if (version != 0)
         {
-            command.CommandText = """
-                ALTER TABLE app_settings ADD COLUMN theme TEXT NOT NULL DEFAULT 'cyan'
-                    CHECK (length(theme) BETWEEN 1 AND 32);
-                """;
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            throw new UnsupportedDatabaseSchemaException(version, SqliteSchema.Version);
         }
-    }
-
-    /// <summary>Adds an optional empty name to existing databases without changing saved preferences or consent.</summary>
-    private static async Task EnsurePreferredNameColumnAsync(
-        SqliteConnection connection,
-        SqliteTransaction transaction,
-        CancellationToken cancellationToken)
-    {
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = "SELECT COUNT(*) FROM pragma_table_info('app_settings') WHERE name = 'preferred_name';";
-        if (Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false)) == 0)
-        {
-            command.CommandText = """
-                ALTER TABLE app_settings ADD COLUMN preferred_name TEXT NOT NULL DEFAULT ''
-                    CHECK (length(preferred_name) <= 80);
-                """;
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>Adds the owner's default-on direct preference atomically without replacing saved local data.</summary>
-    private static async Task EnsureDirectModeColumnAsync(
-        SqliteConnection connection,
-        SqliteTransaction transaction,
-        CancellationToken cancellationToken)
-    {
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = "SELECT COUNT(*) FROM pragma_table_info('app_settings') WHERE name = 'direct_mode_enabled';";
-        if (Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false)) == 0)
-        {
-            command.CommandText = "ALTER TABLE app_settings ADD COLUMN direct_mode_enabled INTEGER NOT NULL DEFAULT 1 CHECK (direct_mode_enabled IN (0, 1));";
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>Adds the default-off during-work session-summary preference without changing any existing setting.</summary>
-    private static async Task EnsureSessionSummaryColumnAsync(
-        SqliteConnection connection,
-        SqliteTransaction transaction,
-        CancellationToken cancellationToken)
-    {
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = "SELECT COUNT(*) FROM pragma_table_info('app_settings') WHERE name = 'show_session_summary_during_work';";
-        if (Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false)) == 0)
-        {
-            command.CommandText = "ALTER TABLE app_settings ADD COLUMN show_session_summary_during_work INTEGER NOT NULL DEFAULT 0 CHECK (show_session_summary_during_work IN (0, 1));";
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>Adds the selected script language and chooses the current shell only when this preference is first created.</summary>
-    private static async Task EnsureScriptLanguageColumnAsync(
-        SqliteConnection connection,
-        SqliteTransaction transaction,
-        CancellationToken cancellationToken)
-    {
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = "SELECT COUNT(*) FROM pragma_table_info('app_settings') WHERE name = 'script_language';";
-        if (Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false)) == 0)
-        {
-            command.CommandText = "ALTER TABLE app_settings ADD COLUMN script_language TEXT NOT NULL DEFAULT 'powershell' CHECK (script_language IN ('powershell', 'batch', 'bash', 'python', 'javascript'));";
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            command.CommandText = "UPDATE app_settings SET script_language = $scriptLanguage WHERE id = 1;";
-            command.Parameters.AddWithValue("$scriptLanguage", DetectDefaultScriptLanguage());
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>Adds the independent command-shell preference without replacing saved script language.</summary>
-    private static async Task EnsureCommandShellColumnAsync(
-        SqliteConnection connection, SqliteTransaction transaction, CancellationToken cancellationToken)
-    {
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = "SELECT COUNT(*) FROM pragma_table_info('app_settings') WHERE name = 'command_shell';";
-        if (Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false)) == 0)
-        {
-            command.CommandText = "ALTER TABLE app_settings ADD COLUMN command_shell TEXT NOT NULL DEFAULT 'auto' CHECK (command_shell IN ('auto', 'pwsh', 'bash'));";
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>Migrates legacy project-scoped Skills settings into the single global scope used by the current application.</summary>
-    private static async Task EnsureGlobalSkillsSettingsScopeAsync(
-        SqliteConnection connection,
-        SqliteTransaction transaction,
-        CancellationToken cancellationToken)
-    {
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'skills_and_memory_settings';";
-        var schema = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) as string;
-        if (schema?.Contains("scope_key = 'global'", StringComparison.OrdinalIgnoreCase) == true)
-        {
-            return;
-        }
-
-        command.CommandText = "ALTER TABLE skills_and_memory_settings RENAME TO legacy_skills_and_memory_settings;";
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        command.CommandText = """
-            CREATE TABLE skills_and_memory_settings (
-                scope_key TEXT NOT NULL CHECK(scope_key = 'global'),
-                name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 120),
-                value TEXT NOT NULL CHECK(length(value) <= 4096),
-                PRIMARY KEY(scope_key, name)
-            );
-            INSERT INTO skills_and_memory_settings(scope_key, name, value)
-            SELECT 'global', name, value FROM legacy_skills_and_memory_settings
-            WHERE rowid IN (SELECT MAX(rowid) FROM legacy_skills_and_memory_settings GROUP BY name);
-            DROP TABLE legacy_skills_and_memory_settings;
-            """;
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>Merges saved legacy skill preferences into the current global settings table and removes the obsolete table.</summary>
-    private static async Task EnsureLegacySkillsSettingsAsync(
-        SqliteConnection connection,
-        SqliteTransaction transaction,
-        CancellationToken cancellationToken)
-    {
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'experimental_settings';";
-        if (Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false)) == 0)
-        {
-            return;
-        }
-
-        command.CommandText = """
-            INSERT OR IGNORE INTO skills_and_memory_settings(scope_key, name, value)
-            SELECT 'global', name, value FROM experimental_settings
-            WHERE rowid IN (SELECT MAX(rowid) FROM experimental_settings GROUP BY name);
-            DROP TABLE experimental_settings;
-            """;
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Creates all tables and indexes for a previously unversioned database.</summary>
@@ -1060,7 +882,7 @@ public sealed class SqliteDatabaseService : IDatabaseService
     }
 
     /// <summary>Inserts the platform-language default settings exactly once.</summary>
-    private static async Task EnsureDefaultSettingsAsync(
+    private static async Task InsertDefaultSettingsAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
         CancellationToken cancellationToken)
@@ -1069,17 +891,17 @@ public sealed class SqliteDatabaseService : IDatabaseService
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            INSERT OR IGNORE INTO app_settings (
+            INSERT INTO app_settings (
                 id, setup_completed, language, ai_enabled, model, reasoning_effort,
                 output_detail, custom_instruction, include_windows_location, review_commands_with_ai,
                 prompt_caching_enabled, max_conversation_turns, max_message_characters,
                 max_context_percent, max_command_output_characters, command_timeout_seconds, endpoint,
-                api_key_variable, admin_key_variable, updated_unix, script_language)
+                api_key_variable, admin_key_variable, updated_unix, script_language, assistant_name)
             VALUES (
                 1, 0, $language, 1, $model, $reasoning, $detail, '', 0, 1,
                 1, $maxConversationTurns, $maxMessageCharacters, $maxContextPercent,
                 $maxCommandOutputCharacters, $commandTimeoutSeconds, $endpoint,
-                $apiKeyVariable, $adminKeyVariable, $updated, $scriptLanguage);
+                $apiKeyVariable, $adminKeyVariable, $updated, $scriptLanguage, $assistantName);
             """;
         command.Parameters.AddWithValue("$language", SupportedLanguages.ResolveSystemLanguage());
         command.Parameters.AddWithValue("$model", settings.Model);
@@ -1095,6 +917,7 @@ public sealed class SqliteDatabaseService : IDatabaseService
         command.Parameters.AddWithValue("$adminKeyVariable", settings.AdminKeyVariable);
         command.Parameters.AddWithValue("$updated", settings.UpdatedAt.ToUnixTimeSeconds());
         command.Parameters.AddWithValue("$scriptLanguage", DetectDefaultScriptLanguage());
+        command.Parameters.AddWithValue("$assistantName", AssistantNamePolicy.Generate());
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 

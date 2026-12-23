@@ -76,9 +76,15 @@ internal static class TerminalHistoryView
 
             offset = Math.Clamp(offset, 0, Math.Max(0, lineCount - bodyRows));
             var heading = text.Text("Terminal.TurnPosition", turn.Number, history.Turns[^1].Number)
-                + " · " + text.Text("Terminal.Role." + turn.Kind);
+                + " · " + (turn.Speaker ?? text.Text("Terminal.Role." + turn.Kind));
 
             if (!string.IsNullOrWhiteSpace(turn.Title)) heading += " · " + turn.Title;
+            if (lineCount > bodyRows)
+            {
+                var range = text.Text("Help.Browse.Range", offset + 1, Math.Min(lineCount, offset + bodyRows), lineCount);
+                var headingWidth = width - TerminalText.Width(range) - 3;
+                if (headingWidth > 0) heading = TerminalText.Clip(heading, headingWidth) + " · " + range;
+            }
 
             WriteRow(console, new Markup($"[bold {TerminalTheme.Accent}]{Markup.Escape(TerminalText.Clip(heading, width))}[/]"), width);
             WriteRow(console, new ThemeSeparator(width: width), width);
@@ -144,7 +150,8 @@ internal static class TerminalHistoryView
     {
         console.WriteAnsi(writer =>
         {
-            writer.Background(Style.Parse(TerminalTheme.Background).Foreground);
+            if (console.Profile.Supports(ColorSystem.Legacy))
+                writer.Background(Style.Parse(TerminalTheme.Background).Foreground);
             writer.EraseInLine(2);
         });
         console.Write(new SegmentRow(Segment.Truncate(content.GetSegments(console), width)));

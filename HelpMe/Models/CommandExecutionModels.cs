@@ -46,10 +46,23 @@ public sealed record CommandRiskAssessment(
 
     #region Properties
 
+    /// <summary>Explains the command's purpose and arguments separately from its short risk summary.</summary>
+    public string? ExplanationMarkdown { get; init; }
+
+    /// <summary>Holds the AI's optional advice about whether the command needs a real terminal.</summary>
+    public bool? RequiresTerminal { get; init; }
+
+    /// <summary>Explains the suggested execution surface in one short sentence.</summary>
+    public string? ExecutionReason { get; init; }
+
     public bool CanRunDirect => UsedAi && Score is >= 0 and < 60
         && Level is CommandRiskLevel.Low or CommandRiskLevel.Medium;
 
     public CommandShell Shell { get; init; } = CommandShell.PowerShell;
+
+    /// <summary>Binds local execution to the directory shown during review.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string WorkingDirectory { get; init; } = Environment.CurrentDirectory;
 
     #endregion
 
@@ -62,7 +75,7 @@ public sealed class ApprovedCommand
     #region Initialization
 
     /// <summary>Creates the execution capability after the workflow completes the selected authorization gate.</summary>
-    private ApprovedCommand(string text, CommandRiskAssessment assessment)
+    private ApprovedCommand(string text, CommandRiskAssessment assessment, bool liveInput)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
         ArgumentNullException.ThrowIfNull(assessment);
@@ -70,6 +83,7 @@ public sealed class ApprovedCommand
             throw new ArgumentException("Approval requires a concrete shell.", nameof(assessment));
         Text = text;
         Assessment = assessment;
+        if (liveInput) StandardInput = System.Threading.Channels.Channel.CreateBounded<string>(4);
         ApprovedAt = DateTimeOffset.UtcNow;
         AuthorizationId = Guid.NewGuid().ToString("N");
     }
@@ -88,12 +102,15 @@ public sealed class ApprovedCommand
 
     internal string AuthorizationId { get; }
 
+    internal System.Threading.Channels.Channel<string>? StandardInput { get; }
+
     #endregion
 
     #region Methods
 
     /// <summary>Creates the short-lived capability after confirmation or an explicitly requested direct countdown.</summary>
-    internal static ApprovedCommand Create(string text, CommandRiskAssessment assessment) => new(text, assessment);
+    internal static ApprovedCommand Create(string text, CommandRiskAssessment assessment, bool liveInput = false) =>
+        new(text, assessment, liveInput);
 
     #endregion
 
@@ -114,6 +131,10 @@ public sealed record CommandExecutionResult(
 
     public bool Cancelled { get; init; }
 
+    /// <summary>Classifies the observed process outcome independently of a request to stop it.</summary>
+    public CommandRunState State => Cancelled ? CommandRunState.Interrupted
+        : ExitCode == 0 && !TimedOut ? CommandRunState.Completed : CommandRunState.Failed;
+
     public bool OutputWasStreamed { get; init; }
 
     public CommandShell Shell { get; init; } = CommandShell.PowerShell;
@@ -121,6 +142,24 @@ public sealed record CommandExecutionResult(
     #endregion
 
 }
+
+/// <summary>Pairs the bounded AI message with its redacted execution result for local evidence checks.</summary>
+public sealed record CommandFollowUp(string Text, CommandExecutionResult Result)
+{
+    /// <summary>Retains an exact retry draft only in local session memory.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public FailedCommand? Failure { get; init; }
+
+}
+
+/// <summary>Binds a local retry draft to the interpreter and directory used by the failed attempt.</summary>
+public sealed record FailedCommand(
+    [property: System.Text.Json.Serialization.JsonIgnore] string Command,
+    CommandShell Shell,
+    [property: System.Text.Json.Serialization.JsonIgnore] string WorkingDirectory);
+
+/// <summary>Distinguishes a running process, a pending stop and the process's observed outcome.</summary>
+public enum CommandRunState { Running, StopRequested, Completed, Failed, Interrupted }
 
 /// <summary>Describes one styled segment of streamed terminal output.</summary>
 public sealed record CommandOutputSpan(string Text, int Foreground, bool Bold);

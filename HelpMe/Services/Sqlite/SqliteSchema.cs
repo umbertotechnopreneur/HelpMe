@@ -24,7 +24,7 @@ internal static class SqliteSchema
     #region Fields
 
     /// <summary>Identifies the schema version supported by this application build.</summary>
-    internal const int Version = 9;
+    internal const int Version = 12;
 
     /// <summary>Enables the persistent write-ahead logging mode before schema creation starts.</summary>
     internal const string EnableWriteAheadLoggingSql = "PRAGMA journal_mode = WAL;";
@@ -36,7 +36,9 @@ internal static class SqliteSchema
             setup_completed INTEGER NOT NULL CHECK (setup_completed IN (0, 1)),
             language TEXT NOT NULL,
             theme TEXT NOT NULL DEFAULT 'cyan' CHECK (length(theme) BETWEEN 1 AND 32),
+            use_nerd_font_icons INTEGER NOT NULL DEFAULT 0 CHECK (use_nerd_font_icons IN (0, 1)),
             preferred_name TEXT NOT NULL DEFAULT '' CHECK (length(preferred_name) <= 80),
+            assistant_name TEXT NOT NULL DEFAULT 'Jack Smith' CHECK (length(assistant_name) BETWEEN 1 AND 80),
             ai_enabled INTEGER NOT NULL CHECK (ai_enabled IN (0, 1)),
             model TEXT NOT NULL,
             reasoning_effort TEXT NOT NULL,
@@ -47,7 +49,7 @@ internal static class SqliteSchema
             direct_mode_enabled INTEGER NOT NULL DEFAULT 1 CHECK (direct_mode_enabled IN (0, 1)),
             show_session_summary_during_work INTEGER NOT NULL DEFAULT 0 CHECK (show_session_summary_during_work IN (0, 1)),
             script_language TEXT NOT NULL DEFAULT 'powershell' CHECK (script_language IN ('powershell', 'batch', 'bash', 'python', 'javascript')),
-            command_shell TEXT NOT NULL DEFAULT 'auto' CHECK (command_shell IN ('auto', 'pwsh', 'bash')),
+            command_shell TEXT NOT NULL DEFAULT 'auto' CHECK (command_shell IN ('auto', 'pwsh', 'bash', 'cmd')),
             prompt_caching_enabled INTEGER NOT NULL CHECK (prompt_caching_enabled IN (0, 1)),
             max_conversation_turns INTEGER NOT NULL CHECK (max_conversation_turns BETWEEN 2 AND 50),
             max_message_characters INTEGER NOT NULL CHECK (max_message_characters BETWEEN 500 AND 100000),
@@ -120,6 +122,35 @@ internal static class SqliteSchema
             UNIQUE (session_id, sequence)
         );
         CREATE INDEX IF NOT EXISTS ix_ai_session_events_session ON ai_session_events (session_id, sequence);
+
+        CREATE TABLE IF NOT EXISTS chat_checkpoints (
+            id TEXT NOT NULL PRIMARY KEY,
+            session_id TEXT NOT NULL,
+            occurred_unix INTEGER NOT NULL,
+            goal TEXT NULL,
+            shell INTEGER NOT NULL,
+            working_directory TEXT NOT NULL,
+            messages_json TEXT NOT NULL CHECK (json_type(messages_json) = 'array'),
+            results_json TEXT NOT NULL CHECK (json_type(results_json) = 'array')
+        );
+        CREATE INDEX IF NOT EXISTS ix_chat_checkpoints_occurred ON chat_checkpoints (occurred_unix);
+
+        CREATE TABLE IF NOT EXISTS chat_command_results (
+            id TEXT NOT NULL PRIMARY KEY,
+            session_id TEXT NOT NULL,
+            occurred_unix INTEGER NOT NULL,
+            command TEXT NOT NULL,
+            shell INTEGER NOT NULL,
+            exit_code INTEGER NULL,
+            standard_output TEXT NOT NULL,
+            standard_error TEXT NOT NULL,
+            timed_out INTEGER NOT NULL CHECK (timed_out IN (0, 1)),
+            cancelled INTEGER NOT NULL CHECK (cancelled IN (0, 1)),
+            output_truncated INTEGER NOT NULL CHECK (output_truncated IN (0, 1)),
+            elapsed_ms INTEGER NOT NULL,
+            output_was_streamed INTEGER NOT NULL CHECK (output_was_streamed IN (0, 1))
+        );
+        CREATE INDEX IF NOT EXISTS ix_chat_command_results_session ON chat_command_results (session_id, occurred_unix);
 
         CREATE TABLE IF NOT EXISTS activity_audit (
             id TEXT NOT NULL PRIMARY KEY,

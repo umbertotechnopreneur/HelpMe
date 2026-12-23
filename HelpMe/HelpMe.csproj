@@ -27,11 +27,12 @@ VBWR E -->
     <AssemblyName>hm</AssemblyName>
     <ApplicationIcon>..\assets\HelpMe.ico</ApplicationIcon>
     <PackageId>HelpMe.Cli</PackageId>
-    <Version>1.0.7</Version>
+    <Version>1.0.11</Version>
     <Authors>Umberto Giacobbi</Authors>
     <Description>Ask from the terminal, understand the answer, and explicitly approve every command before it runs.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <RepositoryUrl>https://github.com/umbertotechnopreneur/PromptMeUp</RepositoryUrl>
+    <RepositoryUrl>https://github.com/umbertotechnopreneur/helpMe</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/umbertotechnopreneur/helpMe</PackageProjectUrl>
     <RepositoryType>git</RepositoryType>
     <PackageTags>ai;cli;openai;assistant;terminal</PackageTags>
     <NeutralLanguage>en</NeutralLanguage>
@@ -41,6 +42,7 @@ VBWR E -->
   </PropertyGroup>
 
   <ItemGroup>
+    <FrameworkReference Update="Microsoft.NETCore.App" RuntimeFrameworkVersion="10.0.0" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
     <PackageReference Include="Microsoft.Extensions.Http" Version="11.0.0" />
@@ -54,7 +56,6 @@ VBWR E -->
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="..\assets\lenna.rgb.gz" LogicalName="HelpMe.Assets.lenna.rgb.gz" />
     <EmbeddedResource Include="..\assets\vibeware-symbol.rgb" LogicalName="HelpMe.Assets.vibeware-symbol.rgb" />
     <Content Include="..\output\pdf\helpme-quick-reference.pdf" Link="docs\helpme-quick-reference.pdf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\assets\HelpMe.ico" Link="HelpMe.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
@@ -69,4 +70,9 @@ VBWR E -->
 
   <Import Project="..\scripts\BuildInformation.targets" />
 
+  <PropertyGroup>
+    <SentryCredentialTarget>VibeWare/Production/Sentry/helpme</SentryCredentialTarget>
+    <SentryDsnEnvironment>HELPME_SENTRY_DSN</SentryDsnEnvironment>
+  </PropertyGroup>
+  <Import Project="../scripts/SentryBuild.targets" />
 </Project>

@@ -50,6 +50,7 @@ internal static class Program
             }
         }
 
+        using var reporting = new WidgetErrorReporting("helpme");
         Console.InputEncoding = Encoding.UTF8;
         Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
@@ -58,11 +59,13 @@ internal static class Program
             .MinimumLevel.Information()
             .Enrich.FromLogContext()
             .WriteTo.File(
+                new VibeWareDiagnostics.SupportFormatter(),
                 paths.LogFilePattern,
                 rollingInterval: RollingInterval.Day,
-                retainedFileCountLimit: 14,
-                shared: true,
-                outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] [{SessionId}] {SourceContext} {Message:lj}{NewLine}{Exception}")
+                retainedFileCountLimit: 7,
+                retainedFileTimeLimit: TimeSpan.FromDays(7),
+                fileSizeLimitBytes: 2 * 1024 * 1024,
+                shared: true)
             .CreateLogger();
 
         using var logSession = Serilog.Context.LogContext.PushProperty("SessionId", Guid.NewGuid().ToString("N")[..12]);
@@ -78,6 +81,9 @@ internal static class Program
             shutdown.Cancel();
         };
         Console.CancelKeyPress += cancelHandler;
+        using var memoryWatchdog = new ProcessMemoryWatchdog(
+            "HelpMe", Path.GetDirectoryName(Path.GetFullPath(paths.LogFilePattern))!, 2_000_000_000,
+            () => { _ = shutdown.CancelAsync(); }, stopDescendants: true);
         IConsoleShellView? shell = null;
         ILocalizationService? text = null;
         var exitCode = 1;
@@ -91,11 +97,12 @@ internal static class Program
             text = provider.GetRequiredService<ILocalizationService>();
             exitCode = await provider.GetRequiredService<IHelpMeApplication>().RunAsync(args, shutdown.Token);
 
+            if (memoryWatchdog.Triggered) exitCode = 137;
             return exitCode;
         }
         catch (OperationCanceledException) when (shutdown.IsCancellationRequested)
         {
-            exitCode = 130;
+            exitCode = memoryWatchdog.Triggered ? 137 : 130;
 
             return exitCode;
         }
@@ -108,6 +115,7 @@ internal static class Program
         catch (Exception exception)
         {
             var cause = exception.GetBaseException();
+            reporting.CaptureFatal("cli.unexpected", cause);
             Log.Fatal("HelpMe terminated unexpectedly. ExceptionType={ExceptionType}, CauseType={CauseType}, StackTrace={StackTrace}",
                 exception.GetType().FullName, cause.GetType().FullName, new System.Diagnostics.StackTrace(cause, fNeedFileInfo: false).ToString());
 
