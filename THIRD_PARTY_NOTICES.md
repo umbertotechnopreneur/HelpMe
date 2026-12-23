@@ -12,16 +12,16 @@ The resolved application also includes Microsoft.Data.Sqlite.Core; Microsoft.Ext
 
 | Package | Version | License |
 | --- | ---: | --- |
-| [Microsoft.Data.Sqlite](https://www.nuget.org/packages/Microsoft.Data.Sqlite/10.0.12) | 10.0.12 | [MIT](https://licenses.nuget.org/MIT) |
-| [Microsoft.Extensions.DependencyInjection](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection/10.0.12) | 10.0.12 | [MIT](https://licenses.nuget.org/MIT) |
-| [Microsoft.Extensions.Http](https://www.nuget.org/packages/Microsoft.Extensions.Http/10.0.12) | 10.0.12 | [MIT](https://licenses.nuget.org/MIT) |
-| [Microsoft.Extensions.Logging](https://www.nuget.org/packages/Microsoft.Extensions.Logging/10.0.12) | 10.0.12 | [MIT](https://licenses.nuget.org/MIT) |
+| [Microsoft.Data.Sqlite](https://www.nuget.org/packages/Microsoft.Data.Sqlite/11.0.0) | 11.0.0 | [MIT](https://licenses.nuget.org/MIT) |
+| [Microsoft.Extensions.DependencyInjection](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection/11.0.0) | 11.0.0 | [MIT](https://licenses.nuget.org/MIT) |
+| [Microsoft.Extensions.Http](https://www.nuget.org/packages/Microsoft.Extensions.Http/11.0.0) | 11.0.0 | [MIT](https://licenses.nuget.org/MIT) |
+| [Microsoft.Extensions.Logging](https://www.nuget.org/packages/Microsoft.Extensions.Logging/11.0.0) | 11.0.0 | [MIT](https://licenses.nuget.org/MIT) |
 | [Serilog](https://www.nuget.org/packages/Serilog/4.4.0) | 4.4.0 | [Apache-2.0](https://licenses.nuget.org/Apache-2.0) |
 | [Serilog.Extensions.Logging](https://www.nuget.org/packages/Serilog.Extensions.Logging/10.0.0) | 10.0.0 | [Apache-2.0](https://licenses.nuget.org/Apache-2.0) |
 | [Serilog.Sinks.File](https://www.nuget.org/packages/Serilog.Sinks.File/7.0.0) | 7.0.0 | [Apache-2.0](https://licenses.nuget.org/Apache-2.0) |
 | [Spectre.Console](https://www.nuget.org/packages/Spectre.Console/0.57.2) | 0.57.2 | [MIT](https://licenses.nuget.org/MIT) |
 | [SQLitePCLRaw.bundle_e_sqlite3](https://www.nuget.org/packages/SQLitePCLRaw.bundle_e_sqlite3/3.0.5) | 3.0.5 | [Apache-2.0](https://licenses.nuget.org/Apache-2.0); bundled SQLite is public domain |
-| [YamlDotNet](https://www.nuget.org/packages/YamlDotNet/18.1.0) | 18.1.0 | [MIT](https://licenses.nuget.org/MIT) |
+| [YamlDotNet](https://www.nuget.org/packages/YamlDotNet/18.1.2) | 18.1.2 | [MIT](https://licenses.nuget.org/MIT) |
 
 ## Development and test dependencies
 

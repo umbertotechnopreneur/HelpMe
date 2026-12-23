@@ -19,8 +19,6 @@
 name: Release
 
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
     inputs:
       mode:
@@ -33,6 +31,7 @@ on:
 
 permissions:
   contents: read
+  actions: write
 
 concurrency:
   group: release
@@ -184,3 +183,20 @@ jobs:
               Remove-Item -LiteralPath $path -Recurse -Force
             }
           }
+
+  retain-artifacts:
+    name: Retain latest release artifacts
+    needs: deliver
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Remove older completed runs' artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_FILE: release.yml
+        run: bash .github/scripts/retain-workflow-artifacts.sh
