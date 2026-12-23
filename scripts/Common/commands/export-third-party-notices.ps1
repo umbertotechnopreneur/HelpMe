@@ -108,6 +108,7 @@ foreach ($entry in $assets.libraries.GetEnumerator() | Sort-Object Key) {
     $upstream = switch -Wildcard ($id) {
         'Microsoft.Data.Sqlite*' { @('dotnet-LICENSE.txt'); break }
         'Microsoft.Extensions.*' { @('dotnet-LICENSE.txt'); break }
+        'System.Diagnostics.DiagnosticSource' { @('dotnet-LICENSE.txt'); break }
         'Microsoft.NET.ILLink.Tasks' { @('dotnet-LICENSE.txt'); break }
         'Serilog' { @('serilog-LICENSE.txt'); break }
         'Serilog.Extensions.Logging' { @('serilog-extensions-logging-LICENSE.txt'); break }
