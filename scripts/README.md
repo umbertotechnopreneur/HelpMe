@@ -66,7 +66,9 @@ Bash can run conversational commands without PowerShell. PowerShell 7 is still r
 
 ## CI and GitHub releases
 
-The quality workflow builds and tests on Windows x64, Linux x64, and Linux ARM64. It then builds Release Debian packages on native x64 and ARM64 Linux runners and retains them as CI artifacts. The release workflow reuses these checks and packages when preparing a draft. Windows distribution remains MSIX-only through the separate Store workflow. No macOS job or package is produced.
+Start GitHub Actions manually. The quality workflow lets you choose a target and build configuration, with tests and Debian packaging as explicit options. Windows validation uses x64. A Debian release or rehearsal requires both supported Linux architectures and reuses its quality workflow outputs. Store packaging uses the separate Windows MSIX workflow and keeps both required package architectures. Release draft creation is opt-in.
+
+Use `HelpMe.ps1 -Command build`, `-Command test`, `-Command deb`, `-Command store-msix`, and `-Command clean` for the corresponding local commands. They never start GitHub Actions.
 
 The owner chooses the source version and creates an annotated `v<version>` tag only after that source is on `main`. A release run verifies the tag and source before preparing a draft with both Debian packages and checksums. You review and publish the draft. A manual rehearsal builds downloadable CI artifacts without creating a release or tag. Merging into `main` does not publish anything.
 

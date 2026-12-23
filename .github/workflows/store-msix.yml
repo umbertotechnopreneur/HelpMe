@@ -25,7 +25,6 @@ on:
         description: Three-part source version; the Store package adds a final .0
         required: true
         type: string
-        default: '1.0.0'
 
 permissions:
   contents: read
@@ -89,6 +88,10 @@ jobs:
     name: Store quality
     needs: verify
     uses: ./.github/workflows/quality.yml
+    with:
+      target: windows-x64
+      configuration: Release
+      run_tests: true
 
   package:
     name: Package Store x64 and ARM64
@@ -115,7 +118,7 @@ jobs:
       - name: Preserve Store submission files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: HelpMe-Store-${{ needs.verify.outputs.package_version }}
+          name: vibe--store--windows-all--msix-bundle--${{ github.sha }}
           path: |
             artifacts/store/${{ needs.verify.outputs.package_version }}/x64/*.msix
             artifacts/store/${{ needs.verify.outputs.package_version }}/x64/SHA256SUMS.txt
@@ -165,6 +168,7 @@ jobs:
     name: Retain latest Store artifacts
     needs: package
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       actions: write
       contents: read
@@ -175,5 +179,5 @@ jobs:
       - name: Remove older completed runs' artifacts
         env:
           GH_TOKEN: ${{ github.token }}
-          WORKFLOW_FILE: store-msix.yml
-        run: bash .github/scripts/retain-workflow-artifacts.sh
+          EXPECTED_ARTIFACT_NAMES: vibe--store--windows-all--msix-bundle--${{ github.sha }}
+        run: python3 .github/scripts/retain_artifacts.py
